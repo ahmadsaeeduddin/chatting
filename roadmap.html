@@ -211,13 +211,7 @@ dialog[open]{animation:open .35s cubic-bezier(.2,1.3,.4,1)}
 .peek h2{font-size:clamp(1.7rem,3vw,2.4rem);padding-right:2.6rem}
 .easy{font-size:1.45rem;line-height:1.35;font-weight:600;margin:1rem 0 1.3rem}
 .sub{font-weight:800;margin:1.3rem 0 .5rem}
-.chips{display:flex;flex-wrap:wrap;gap:.45rem;padding:0;margin:0;list-style:none}
-.chips button{background:#ece9ff;border-radius:9px;padding:.35rem .75rem;font-weight:700;line-height:1.3;text-align:left}
-.chips button.seen{background:#d3f7e8}.chips button:hover{background:#ffe89a}.chips button[aria-pressed=true]{background:#ffd21f}
-.say{background:var(--ink);color:#fff;border-radius:16px;padding:1.1rem 1.3rem 1.2rem;margin-top:.8rem;min-height:9.6rem;display:flex;flex-direction:column;align-items:flex-start}
-.say b{font:1.25rem/1.15 var(--disp);font-weight:400;color:#ffd21f}.say p{margin:.55rem 0 .9rem;font-size:1.16rem;line-height:1.4}
-.say code{background:#3a3470;color:#fff}.say .more{margin-top:auto;font-weight:800;text-decoration:underline;text-underline-offset:.25em;text-align:left}
-.say .more:focus-visible{outline-color:#ffd21f}
+.lesson{margin:0;padding:1.1rem 0 .3rem;border-top:2px solid #ece9ff}.lesson h3{font-size:1.3rem}.lesson p{margin:.55rem 0;line-height:1.55;max-width:66ch}.lesson .lead{font-weight:700}
 .todo{margin:0;padding:0;list-style:none}
 .todo li{padding:.55rem 0 .55rem 1.7rem;position:relative;border-top:2px solid #ece9ff;line-height:1.42}
 .todo li::before{content:"";position:absolute;left:.1rem;top:1.05rem;width:.8rem;height:.8rem;background:var(--page);border-radius:3px;transform:rotate(12deg)}
@@ -321,6 +315,888 @@ td input{width:100%;min-width:4rem;border:2px solid var(--ink);border-radius:8px
 <canvas id="confetti" aria-hidden="true"></canvas>
 <div class="toast" aria-hidden="true"></div><div class="sr" id="live" role="status"></div>
 <noscript>This album needs JavaScript to show its stickers and save your progress.</noscript>
+<!-- The lessons. @ = card, # = topic, blank line = new paragraph. Edit the text freely. -->
+<script type="text/plain" id="lessons">
+@d1.learn.0
+# Linux processes
+When you start a program, Linux loads it into memory and gives it a process ID. One process can start others, so they form a family tree. The very first one is PID 1.
+
+This matters for containers because your app is usually PID 1 inside its container. When PID 1 ends, the container ends too. So "my container keeps stopping" nearly always means "my main process ended", and your job is to find out why. Use `ps aux` to list processes.
+# Signals
+Pressing Ctrl+C sends SIGINT, which means "please stop". `docker stop` sends SIGTERM, waits 10 seconds, then sends SIGKILL if the program is still there.
+
+A program can catch SIGTERM and tidy up: finish the current request, save its work, close its connections. It can't catch SIGKILL. If your app ignores SIGTERM, every stop takes the full 10 seconds and may cut off work halfway.
+# Exit codes
+The code is your first clue when a container stops. 0 means it finished normally. 1 is a general error, usually with a message in the logs. 126 means the file isn't allowed to run, and 127 means the command wasn't found.
+
+Codes above 128 mean a signal ended it: 128 plus the signal number. So 137 is 128 + 9, a SIGKILL, often because it ran out of memory. 143 is 128 + 15, a polite SIGTERM.
+# Files
+A few folders come up all the time. `/etc` holds settings, `/var/log` holds logs, `/tmp` is for short-lived files, `/home` holds users' files and `/usr/bin` holds programs. There are no drive letters like C:.
+
+Even devices and running processes appear as files. That's why the same simple tools, such as `cat`, `ls` and `grep`, work almost everywhere. Names are case-sensitive, so `App.py` and `app.py` are two different files.
+# Permissions
+Each file has an owner, a group and three sets of rights: for the owner, for the group and for everyone else. In `-rwxr-x---`, the owner can read, write and run it, the group can read and run it, and others get nothing.
+
+As numbers, read is 4, write is 2 and run is 1, so that example is 750. "Permission denied" in a container often means the app runs as a normal user but the file belongs to root. Fix who owns the file. Don't open it to everyone with 777.
+# Environment variables
+They let one image run in many places. The code stays the same, and only the settings change: on your PC the database might be `localhost`, and in the cluster it might be `postgres`.
+
+A process gets a copy of its variables when it starts. If you change one later, the running program won't notice, so you have to restart or recreate it. Run `env` to see them. Be careful with passwords, because anyone who can inspect the container can read its variables.
+# Disk and memory
+When memory runs out, Linux picks a process and kills it. This is called an OOM kill, short for out of memory. The program gets no chance to say goodbye, so you often find exit code 137 and no error in the logs.
+
+When the disk fills up, programs still run but can't write. Databases stop accepting data and strange errors appear everywhere. Old Docker images and logs are common causes. `docker system df` shows what Docker is using.
+# Practise inside a container
+Try this order: look around with `ls /`, see who you are with `whoami`, list processes with `ps aux`, then run `false` followed by `echo $?` to see an exit code of 1.
+
+Notice how few processes there are. On a normal Linux machine you'd see hundreds, but in a container you see your shell and little else. Type `exit` and the shell ends, so the container ends. Because of `--rm`, it's deleted as well.
+
+@d1.learn.1
+# TCP vs UDP
+TCP starts with a short handshake, numbers every piece and sends lost pieces again. That makes it right for web pages, databases and Kafka, where a missing byte would break everything.
+
+UDP has no handshake and no resending. That suits voice and video calls, where a late piece is useless anyway. DNS lookups mostly use it too, because they're tiny.
+
+One error to remember: "connection refused" means the machine answered but nothing listens on that port. A timeout means no answer came back at all.
+# IP
+Some addresses only work inside private networks: those starting with 10, 192.168, or 172.16 to 172.31. Docker gives containers addresses like these, so your phone can't reach them directly.
+
+127.0.0.1, also called localhost, always means "this machine itself". In a container, that means the container, not your PC. Container addresses can also change on every restart, so never write one into your settings. Use names.
+# Ports
+Only one program can listen on a given address and port at a time. That's the cause of "port is already allocated" or "address already in use".
+
+It also matters which address a program listens on. If it listens on 127.0.0.1, only the same machine can reach it. If it listens on 0.0.0.0, it accepts connections from outside too. A web app in a container must listen on 0.0.0.0, or nobody outside the container can reach it.
+# DNS
+Your computer asks a DNS server, gets an address back and remembers it for a while. How long is set by the TTL, the time to live. Changes to DNS therefore take time to be noticed everywhere.
+
+Docker runs its own small DNS server for containers, and Kubernetes does the same for services. When you see "name or service not known", the lookup itself failed. Check the spelling and the network first. The port and the app don't matter yet, because you never got that far.
+# HTTP status codes
+The first digit tells you who should look into it. 2xx worked. 3xx sends you somewhere else. 4xx means the request was wrong: 401 is not logged in, 403 is not allowed, 404 is not found, 429 is too many requests.
+
+5xx means the server side failed: 500 is an error in the app, 502 is a bad or missing answer behind the proxy, 503 is not available right now, 504 is a proxy that waited too long. With a 502, look behind the proxy, not at the proxy page itself.
+# TLS basics
+When you open an https address, the server shows a certificate. It says which name it belongs to, and it's signed by an authority your browser already trusts. Then both sides agree on a key and encrypt everything.
+
+Three things usually go wrong: the certificate has expired, it's for a different name, or it's signed by someone your computer doesn't trust. Certificates expire on purpose, so real teams renew them automatically and set an alarm in case that fails.
+# Reverse proxy vs load balancer
+In your lab, visitors only talk to Nginx. It passes each request to the API and returns the answer. One place can then handle HTTPS, logging, limits and hiding your internal services.
+
+If you run three copies of the API, the same Nginx can share requests between them. Now it's also a load balancer. A good one checks which copies are healthy and skips the broken ones, so a single crash goes unnoticed.
+
+@d1.learn.2
+# Container vs VM
+A virtual machine pretends to be a whole computer. It takes gigabytes and boots like a PC. A container is only a normal process with walls around it: its own files, its own network and its own view of the system.
+
+The price is weaker separation, because all containers share one kernel. On Windows, Docker Desktop runs a small Linux VM for you, and all your containers live inside it. Many companies combine both: containers running on virtual machines.
+# Image layers
+Think of transparent sheets stacked on each other. The bottom sheet is the base system, the next adds Python, the next adds your packages and the top one adds your code. Together they look like one complete disk.
+
+Layers are read-only and shared. If ten images use the same Python base, it's stored once. A running container gets one thin writable sheet on top, which is thrown away with the container. Deleting a file in a later layer only hides it, so a password copied in earlier is still in the image.
+# Build context
+In `docker build .` the dot is the build context. Docker can only copy files that are inside it.
+
+Without a .dockerignore file, you may send your `.git` folder, virtual environment and even your `.env` file with passwords. Builds get slow, and secrets can end up in the image. If a build says it can't find a file that clearly exists, check that you're building from the right folder and that .dockerignore doesn't exclude it.
+# Cache
+Docker checks the steps from top to bottom. As soon as one step has changed, that step and everything after it runs again.
+
+So put what rarely changes first and what often changes last. Copy the list of packages, install them, then copy your code. When you edit one line of code, Docker reuses the installed packages and the build takes seconds, not minutes. If you copied all the code first, every small edit would reinstall everything.
+# Tags
+`redis:7` today and `redis:7` next month can be different images, because the publisher moves the tag to newer releases. The tag `latest` is only a default name. It doesn't promise the newest version.
+
+For tools in a lab, a version tag is fine. For your own releases, give every build its own tag and never reuse it. Then "which version is running?" always has one clear answer, and going back is safe.
+# Entrypoint and CMD
+Anything you type after the image name replaces CMD but not ENTRYPOINT. So `docker run python:3.12-slim python --version` runs your command in place of the default.
+
+Write them as lists, like `["python", "app.py"]`. Your app then runs directly and receives stop signals. If you write a plain sentence, Docker starts a shell first, and that shell may not pass the SIGTERM on. Your app would then be killed after 10 seconds, with no chance to clean up.
+
+@d1.learn.3
+# Docker bridge networks
+Think of it as a virtual switch inside your PC. Each container is plugged in and gets its own address. Containers on different networks can't talk to each other, which is a simple way to keep things apart.
+
+Compose creates one network per project and connects all your services to it. On networks like this, containers can find each other by name. On Docker's old default bridge they can't, which is why a container started by hand sometimes fails to find the others.
+# Host port vs container port
+Publishing a port is only for traffic from outside, such as your browser. Containers on the same network don't need it. They go straight to the container port.
+
+So with `8080:80`, your browser uses `localhost:8080`, but another container uses `nginx:80`. Mixing these up is a classic mistake. Don't publish the database port at all, because only the API needs it. If you must, put `127.0.0.1:` in front so only your own PC can connect.
+# Service DNS
+The name always leads to the current container, even after it was replaced and got a new address. This is why your settings say `redis` and not an IP.
+
+Names only work inside the Docker network. Your browser on Windows doesn't know what `redis` is. In the other direction, `localhost` inside the API container means the API container itself, so it won't find Redis there. If a name fails, check that both containers are on the same network and running.
+# Volumes
+There are two kinds. A named volume is managed by Docker and is the right choice for database files. A bind mount connects a folder on your PC, which is handy for settings and code you're editing.
+
+`docker compose down` deletes the containers but keeps named volumes. Adding `-v` deletes those too, along with your data. A volume isn't a backup either: if someone deletes a table by mistake, it's deleted in the volume as well.
+# Health checks
+"Running" only means the process exists. It could be stuck, still starting or cut off from its database. A health check asks a real question, such as opening a page, and expects an answer.
+
+Docker marks the container as starting, healthy or unhealthy. Docker itself doesn't restart an unhealthy container, but Compose can wait for "healthy" before it starts the next service. Keep the check quick and simple, because it runs every few seconds.
+
+@d1.learn.4
+# Compose service dependencies
+Plain `depends_on` only waits for the container to start. PostgreSQL can need several more seconds before it accepts connections, so your API may still fail.
+
+Give PostgreSQL a health check, and tell the API to wait with `condition: service_healthy`. That makes startup reliable. It only helps at startup, though. If the database restarts an hour later, Compose doesn't step in, so your app must also cope by itself.
+# Retries
+Networks have hiccups and services restart. If your app gives up at the first failure, a two-second problem becomes a real outage.
+
+Try a few times and wait a bit longer each time: 1 second, then 2, then 4. Then stop and report a clear error. Never retry forever without a pause, because that floods a service that's trying to recover. And only retry things that are safe to repeat. Reading a score is safe. Adding a goal twice isn't.
+# Graceful shutdown
+Containers are stopped all the time, for example during every release. If your app just dies, users in the middle of a request get an error.
+
+The right order is: stop taking new work, finish what's in progress, save, close connections, exit with 0. It must fit in the time allowed, which is 10 seconds in Docker and 30 in Kubernetes by default. Good web servers do most of this for you, as long as they receive the signal.
+# Non-root containers
+By default, many containers run as root. If someone finds a hole in your app, they're root inside the container, which makes breaking out or changing files much easier.
+
+Create a normal user in the Dockerfile and switch to it with `USER`. Two things may surprise you: the app can only write to folders that user owns, and in some setups it can't open ports below 1024. That's why apps in containers often listen on 8000 or 8080.
+# Multi-stage builds
+Building often needs compilers, package managers and temporary files. Running doesn't. If you ship it all, the image is bigger, slower to download and has more parts that can contain security holes.
+
+With two stages, the first does the messy work. The second starts from a clean, small base and copies in only the finished result. The first stage isn't part of the final image. It's like cooking in the kitchen and carrying only the plate to the table.
+
+@d2.learn.0
+# CI
+Before CI, people worked apart for weeks and then spent days joining their changes together. CI fixes this by joining small changes often, with a machine checking each one.
+
+A typical check installs the packages, looks for style mistakes, runs the tests and builds the image. If something fails, you know within minutes, and only a small change can be the cause. The rule that makes it work is simple: when the main branch is red, fixing it comes before new work.
+# Continuous delivery
+After the checks pass, the change is packaged and tried in a staging environment that looks like production. By the end, you have something proven that's ready to go.
+
+The release itself is still a human choice. That suits teams that want to pick the moment, for example not during a final. The important part is that releasing is boring: the same button, the same steps, any day of the week.
+# Continuous deployment
+Here, merging your code is the release. Within minutes, users have it. Some companies do this many times a day.
+
+It's only safe with strong support behind it: tests you trust, gradual rollouts, good monitoring and automatic rollback. Without those, you just deliver mistakes faster. In interviews, people often mix up the two meanings of CD. The difference is one approval step before production.
+
+@d2.learn.1
+# Workflow triggers
+Triggers go under `on:` in a workflow file. The usual setup has two. A pull request starts the checks. A push to main starts the checks and then publishes.
+
+You can also start a workflow on a schedule, by hand with `workflow_dispatch`, or when a version tag is pushed. Choosing the right trigger is also a safety matter: code from a stranger's pull request should be tested, but it should never be able to publish or read your secrets.
+# Jobs
+Each job gets its own fresh machine, so jobs share nothing by default. A file made in one job doesn't exist in the next, unless you save it as an artifact or publish it.
+
+Split work into jobs when parts can run at the same time, or when they need different permissions. For example, one job tests with read-only access, and another publishes with write access. The smaller the job, the clearer it is what failed.
+# Steps
+A step either runs commands with `run:` or uses a ready-made action with `uses:`. The steps in a job share the same machine and files, so one step can install packages and the next can use them.
+
+If a step fails, the remaining steps are skipped and the job turns red. A step fails when its command ends with an exit code other than 0, just like you learned on day 1. Give steps clear names so you can find the problem at a glance.
+# Runners
+GitHub's runners start clean, do one job and are thrown away. That means "it works on my machine" doesn't count: everything your build needs must be written down in the workflow.
+
+You can also use your own machine as a runner, called self-hosted. That gives you more power or access to a private network, but never use one for public repositories. A stranger's pull request could then run code on your computer. GitHub's runners also can't reach your localhost or your Minikube.
+# Artifacts
+When a job ends, its machine and all its files disappear. If you want to look at a test report or a log later, upload it as an artifact. You can download it from the run's page until it expires.
+
+They're also the way to pass files from one job to another. Docker images are different: they normally go to a registry, which is made for storing and sharing them.
+# Caching
+Downloading the same packages in every run wastes minutes. A cache saves them under a key, and the next run with the same key gets them back.
+
+The key usually comes from your list of packages. When the list changes, the key changes and a fresh copy is made. A cache is only there to save time, so your build must still work when it's empty. If you must have the file, use an artifact.
+# Job dependencies
+Without `needs`, all jobs start together, so your image could be published while the tests are still failing. With `needs: test`, the publish job waits and is skipped if the tests fail.
+
+This single line is what stops bad code from shipping. A typical chain is: test, then publish, then try it in staging. When you look at a run on GitHub, you can see this chain drawn as a graph.
+
+@d2.learn.2
+# Pull-request validation
+A pull request says "please add my change to main". GitHub runs your checks on it and shows a green tick or a red cross. A teammate can read the change and comment on it.
+
+The checks only protect you if they're required. Turn on branch protection for main, so nobody can merge with a red cross or push directly. Without it, the checks are only advice.
+# Environment gates
+In GitHub you can create environments such as staging and production, each with its own rules and secrets. A job that uses the production environment can be made to pause until a chosen person approves it.
+
+That keeps the production password away from every other job. Gates should be few and meaningful. If people approve without looking, the gate only adds waiting.
+# Secrets
+You save a secret in the repository settings, and the workflow reads it as `secrets.NAME`. GitHub replaces it with stars in the logs, but that isn't perfect: a changed or partly printed secret can still leak.
+
+If a secret ever lands in Git, deleting the file isn't enough, because the history keeps it. Treat it as stolen and replace it right away. A new password first, tidying the history second.
+# Minimal permissions
+Your workflow runs code you didn't write: actions and packages from other people. If one of them turns bad, it can do whatever your job is allowed to do.
+
+So start every workflow with `contents: read`, and give extra rights only to the one job that needs them. The publishing job gets `packages: write`, and the test job doesn't. This idea is called least privilege, and you'll meet it again in Kubernetes and in the cloud.
+# Token scope
+GitHub creates a `GITHUB_TOKEN` for each job and makes it useless when the job ends. That's much safer than a personal token, which can live for months and often opens all your repositories.
+
+If you must make a personal token, choose the smallest set of rights, limit it to one repository and give it an end date. Ask yourself: if this leaked tonight, what could someone do with it? The answer should be boring.
+
+@d2.learn.3
+# Immutable image tags
+Suppose you publish `api:latest` twice. Now two machines can both say they run "latest" and yet run different code. If something breaks, you can't tell what was there before.
+
+With the commit SHA as the tag, each image points to exactly one version of your code. You can see what's running, compare it with the previous version and go back with confidence.
+# Digests
+A digest looks like `sha256:` followed by 64 characters, and it's calculated from the image itself. Change one byte and the digest changes. A tag is like a name on a mailbox, which can be moved. A digest is like a fingerprint, which can't.
+
+Using `image@sha256:...` in a deployment guarantees you run exactly what you tested, even if somebody moves the tag. It also protects you if someone replaces an image in the registry.
+# Image registry authentication
+Anyone can pull a public image, but pushing always needs a login, and private images need one for pulling too. On GitHub's registry, a workflow can log in with its own temporary token if the job has `packages: write`.
+
+If a push says "denied" or "unauthorized", check three things in order: did you log in, does the job have the right permission, and is the image name under the right owner? Never print the token to check it.
+# Promotion of the same artifact
+It's tempting to build once for staging and again for production. But between the two builds a package may have a new version, or the base image may have changed. Then production gets something nobody tested.
+
+Promotion means the image moves forward unchanged: tested in CI, tried in staging, released to production. Only the settings differ, and those come from outside the image. It's also faster, because you build only once.
+
+@d2.learn.4
+# Unit testing
+A unit test checks one function by itself: give it an input and compare the output. For example, a goal for the home team should raise only the home score.
+
+They run in milliseconds, so you can have hundreds and run them all the time. Anything slow or outside, such as a database, is replaced by a simple stand-in. The limit is that every part can work alone and still fail when joined together.
+# Integration testing
+These catch the mistakes unit tests can't see: a wrong column name, a wrong port or a different date format. You start a real Redis or PostgreSQL in a container and let your code talk to it.
+
+They're slower and sometimes break for outside reasons, so have fewer of them and aim them at the joints: your code and the database, your code and Kafka. This balance is called the test pyramid: many small tests, some medium ones, very few big ones.
+# Smoke testing
+The name comes from electronics: switch it on and see if smoke comes out. It takes seconds and answers one question: is this release obviously broken?
+
+A good one waits until the app is ready, with a time limit, then opens one or two pages that matter. An image can build perfectly and still crash on startup because a setting is missing. A smoke test finds that before your users do. If it fails, roll back.
+# Rolling
+Say you have four copies. One new copy starts, passes its health check and gets traffic. Then one old copy is stopped, and so on until all four are new. Users notice nothing, and you need almost no extra machines.
+
+For a while, old and new versions run at the same time. So both must work with the same database and the same messages. This is the default in Kubernetes.
+# Blue-green
+Blue is the version people use now. You start green beside it, test it properly, then switch all traffic to green. If something's wrong, you switch back in seconds because blue is still running.
+
+The price is double the machines during the release. The database is the hard part, because both versions usually share it. Undoing a switch is easy, but undoing changed data isn't.
+# Canary deployment concepts
+Miners once took canaries underground to warn them of bad air. Here, a small group of users gets the new version first, perhaps 1%, then 10%, then everyone.
+
+At each step you compare errors and speed with the old version. If the numbers get worse, you stop, and only a few people were affected. This needs good monitoring and enough traffic for the numbers to mean something.
+
+@d2.learn.5
+# Rollback of app versions
+Because every release is a stored image with its own tag, going back means starting the earlier one. You don't rebuild old code, because a new build of old code may not give the same result.
+
+During an outage, roll back first and look for the cause afterwards. Users only care that it works. Remember that settings can also be the cause, so keep those versioned too. Practise the rollback before you need it.
+# Database schema changes
+Suppose you rename the column `score` to `home_score` in one go. During a rolling update, old copies still ask for `score` and crash. After a rollback, everything does.
+
+The safe way is called expand and contract. First add the new column. Then release code that writes to both. Copy the old data over, switch reading to the new column, and remove the old one much later. Each step works with the version before it, so you can stop or go back at any point.
+
+@d3.learn.0
+# Control plane
+It doesn't run your app. It keeps the plan, notices when reality is different and gives orders. If it goes down, your running apps carry on, but nothing new can start and nothing gets repaired.
+
+In Minikube, the control plane and your apps share one machine. In production, you'd have several copies of the control plane on different machines. With managed services such as EKS, GKE or AKS, the cloud provider looks after it.
+# API server
+When you run `kubectl apply`, you're sending a request to the API server. It checks who you are, whether you're allowed to do it and whether your file is valid. Then it stores the result.
+
+The other parts don't talk to each other directly. They all watch the API server and react when something changes. So if kubectl can't connect, look at your connection to the API server first, not at your pods.
+# etcd
+It stores what you asked for and what's running, as a simple list of keys and values. Several copies agree with each other, so one can fail without losing anything.
+
+If you lose etcd and have no backup, you lose the cluster's plan. That's why etcd backups matter in production. Your app's own data, such as match scores, isn't in here. It belongs in your own database.
+# Scheduler
+For each new pod, it first rules out nodes that can't take it: too little free CPU or memory, or rules that forbid it. Then it scores the rest and picks the best one.
+
+It looks at what pods request, not at what they really use. A node can look full even though it's bored. If no node fits, the pod stays Pending, and the reason is written in its events. Read them with `kubectl describe pod`.
+# Controllers
+Think of a thermostat. You set 21 degrees. It measures, compares and switches the heating on or off, again and again. Each controller does the same for one kind of thing.
+
+One looks after Deployments, one after ReplicaSets, one after nodes. This is why Kubernetes heals itself: nobody has to notice that a pod is gone. The loop sees "wanted 2, have 1" and makes another.
+# Worker
+Each worker runs three things for the cluster: the kubelet, a container runtime and some networking. The rest of its CPU and memory is for your pods.
+
+Workers are meant to be replaceable. If one breaks, its pods are started on another. So don't keep anything important only on a worker's own disk. List them with `kubectl get nodes`, and look for the word Ready.
+# Kubelet
+It gets a list of pods for its node from the API server and makes sure they run. It also carries out your health probes and restarts containers that fail.
+
+It keeps reporting that its node is alive. If those reports stop, the control plane marks the node as NotReady, and after about five minutes the pods are replaced elsewhere. That delay surprises many people the first time.
+# Container runtime
+Kubernetes doesn't run containers itself. The kubelet asks the runtime to download an image, start a container or stop it.
+
+You may read that Kubernetes "dropped Docker". It only stopped using Docker as the runtime. Images you build with Docker follow a common standard called OCI, so they run just as before. Nothing changes in your Dockerfile.
+# Networking
+The basic rule is that every pod can reach every other pod by IP, even on another node. You don't have to publish ports between pods the way you do on your PC.
+
+A network plugin makes that work. By default everything can talk to everything, which is easy but open. Network policies let you close it down, for example so only the API may reach the database. They only work if the plugin supports them.
+
+@d3.learn.1
+# Cluster
+You don't say "run this on machine 3". You say "run this", and the cluster finds a place. That's the whole point: many machines act like one big computer.
+
+Teams often have several clusters, for example one for testing and one for production. kubectl talks to one at a time, so check which one you're using before you delete anything: `kubectl config current-context`.
+# Node
+It can be a physical computer, a virtual machine or, with Minikube, a container on your PC. Every node has a limited amount of CPU and memory to share.
+
+You can have many nodes of different sizes, for example some with graphics cards. When a node needs maintenance, you "drain" it: its pods are moved away politely before you switch it off.
+# Namespace
+It lets several projects share one cluster without mixing up their names. Two namespaces can each have a service called `api`.
+
+You can also give each namespace its own limits and access rights. It isn't a wall, though: pods in different namespaces can still talk unless a network policy stops them. If kubectl says "not found" for something you just created, you probably forgot `-n sports-lab`.
+# Pod
+Containers in one pod share a network address and can share files. They always live on the same node and start and stop together. Most pods hold just one container. A second one is usually a helper, such as a log collector.
+
+Pods are temporary. They're never repaired or moved, only replaced by new ones with new names and new addresses. That's why you rarely create a pod by hand and never rely on its IP.
+# ReplicaSet
+It counts the pods with a certain label and adds or removes some until the number is right. That's all it does.
+
+You'll see ReplicaSets in the output of `kubectl get all`, but you don't create them yourself. A Deployment does it for you and makes a new one for each version. That's how it can go back: the old ReplicaSet is still there, set to zero pods.
+# Deployment
+This is what you'll use for most apps. You write down the image, how many copies and which settings. When you change the image, the Deployment starts a rolling update by itself.
+
+It's meant for apps that don't keep data of their own, so any copy can be replaced by any other. For databases there's the StatefulSet, which you'll meet tomorrow. The chain to remember: a Deployment manages ReplicaSets, and a ReplicaSet manages pods.
+# Desired vs actual state
+You don't give Kubernetes a list of steps. You describe the result you want in a file, and it works out the steps. This is called declarative.
+
+It explains a lot of strange behaviour. If you delete a pod, it comes back, because the plan still says two. To really change something, change the plan. Keep those files in Git, and you can rebuild everything from them and see who changed what.
+
+@d3.learn.2
+# ClusterIP
+It gives you one fixed address and name in front of a group of changing pods, and shares the connections between them. Use it for everything that only other apps need, such as Redis, PostgreSQL and usually your API.
+
+To open one from your PC while testing, use `kubectl port-forward`. That makes a private tunnel for you alone. It connects to a single pod, so you can't use it to test load sharing.
+# NodePort
+Kubernetes picks a port between 30000 and 32767, and every node forwards traffic from it to your service. You can reach it from outside at a node's address and that port.
+
+It's simple and fine for a quick test. For real users it's awkward: strange port numbers, no HTTPS, and you'd have to know which nodes are alive. It's mostly a building block for the other types.
+# LoadBalancer
+On a cloud, this creates a real load balancer with a public address that sends traffic into your cluster. It usually costs money for every one you create.
+
+On your PC there's no cloud to ask, so the address stays "pending" forever. That's normal and not a fault. With Minikube, `minikube tunnel` can fill that gap. Because each one costs money, teams usually have a single one and put an Ingress behind it.
+# Ingress concepts
+Think of the reception desk in an office building. Visitors come through one door, say where they want to go and are sent to the right room.
+
+For example, `scores.example.com` goes to the scoreboard, and anything under `/api` goes to the API. HTTPS can be handled there as well. It only understands web traffic, so it isn't for a database or for Kafka. A newer standard called the Gateway API does the same job with more options.
+# Service selectors
+The service doesn't know about your Deployment at all. It only looks for pods whose labels match. If you write `app: api` in the selector, then every ready pod with that label gets traffic.
+
+One wrong letter and nothing matches. The service still exists, the pods are healthy, and yet every connection fails. Kubernetes doesn't warn you, because an empty match is allowed. That's why this is one of the most common faults.
+# Labels
+They're pairs you make up yourself, like `app: api` or `version: v2`. You can filter with them: `kubectl get pods -l app=api`.
+
+Services, Deployments and network policies all use labels to find pods, so they're the glue of Kubernetes. Choose a simple scheme and use it everywhere. Annotations look similar but are only notes. They can't be used for selecting.
+# Endpoints
+A pod is added when it's ready and taken out when it isn't. The service sends traffic only to addresses in this list.
+
+This makes it the best place to look when a service doesn't answer. Run `kubectl get endpointslices`. If the list is empty, either the labels don't match or no pod is ready. If there are addresses, the problem is further along, such as a wrong port.
+# DNS
+Inside the same namespace, `api` is enough. From another one, add the namespace: `api.sports-lab`. The full name is `api.sports-lab.svc.cluster.local`.
+
+The name leads to the service's fixed address, not to a pod, so it keeps working while pods come and go. These names only exist inside the cluster. Your browser can't open them, which is why testing is often done from a small temporary pod.
+
+@d3.learn.3
+# ConfigMap
+It holds things like host names, log levels or a whole settings file. You can use the same image for testing and production and only swap the ConfigMap.
+
+If you change it, running pods that read it as environment variables don't notice. They keep the old values until they're restarted, for example with `kubectl rollout restart`. "I changed the setting and nothing happened" is usually this.
+# Secret
+You use it almost exactly like a ConfigMap, but Kubernetes treats it with more care. It isn't shown in normal output, and you can control who may read it separately.
+
+Don't put Secret files with real values in Git. Create them by hand in a lab. In production, teams keep the values in a proper secret store, such as Vault or their cloud's own service, and copy them in automatically.
+# Environment injection
+Variables are simple, and nearly every app can read them. But they're fixed once the container starts, and they can show up in crash reports.
+
+Files are better for longer settings and certificates. When the ConfigMap or Secret changes, the files are updated after a short while, though your app must read them again to notice. If a pod names a ConfigMap that doesn't exist, it won't start and shows CreateContainerConfigError.
+# Base64 encoding is not encryption
+Base64 only rewrites data using plain letters and numbers, so that any bytes fit in a text file. There's no key and no password. It hides nothing.
+
+By default, Secrets are also stored unencrypted in etcd, unless the cluster has been set up to encrypt them. Real protection comes from limiting who can read Secrets, turning on that encryption and changing passwords regularly.
+
+@d3.learn.4
+# Readiness
+Use it to check what the app needs to do its job, such as a connection to its database. If the check fails, the pod is taken off the service's list, and when it passes again it comes back.
+
+You see this as `0/1 Running`: alive, but getting no traffic. Be careful with shared services. If every copy checks Redis and Redis has a hiccup, all copies step out at once and your whole site is gone.
+# Liveness
+This is for a program that's still running but frozen, where only a restart helps. Keep it very simple: can the app answer at all?
+
+Never check the database here. If the database were down, Kubernetes would restart all your healthy apps again and again, and a small problem would become a big one. A restart can't repair somebody else's service. If you're unsure, start with readiness only.
+# Startup probes
+Imagine an app that needs a minute to load. A liveness check every 10 seconds would decide it's stuck and restart it, and it would never finish starting.
+
+The startup probe holds the other two back until it has passed once. After that, it's done for the life of that container. It's better than a long fixed delay, because fast starts stay fast and slow starts are still allowed.
+# CPU/memory requests vs limits
+CPU is measured in cores, so `500m` is half a core. Memory is measured in units like `256Mi`. The scheduler uses requests to find a node with enough room.
+
+Going over a limit has different results. With CPU, your app is slowed down. With memory, it's killed. Set requests close to what the app normally uses. If they're too high, you waste money. If they're too low, nodes get overcrowded. Measure first with `kubectl top pods`.
+
+@d3.learn.5
+# How Kubernetes restarts
+The waits are roughly 10 seconds, 20, 40 and so on, up to 5 minutes. During the wait you see CrashLoopBackOff. That isn't the fault itself. It means "it keeps crashing, and I'm waiting before I try again".
+
+To find the real reason, read the logs of the container that died: `kubectl logs <pod> --previous`. Then look at the exit code with `kubectl describe pod`. A restart keeps the same pod and only starts its container again.
+# Replaces
+Replacing is different from restarting. The old pod is gone for good, and the new one has a new name, a new address and an empty disk. Anything the app had written inside the container is lost.
+
+This only happens when something manages the pod, such as a Deployment. A pod you created by hand is simply gone. Try it: delete one of your API pods and watch with `kubectl get pods -w`.
+# Schedules unhealthy workloads
+It isn't instant. Kubernetes first has to be sure the node is really gone and not just slow, so this takes about five minutes by default. During that time, your other copies must carry the load. That's why you want at least two, on different nodes.
+
+There must also be free room elsewhere. If the remaining nodes are full, the new pods stay Pending. And with only one node, as in Minikube, there's nowhere to go.
+
+@d4.learn.0
+# Rolling updates
+Kubernetes starts a pod with the new version and waits until it's ready. Only then does it stop an old one, and it repeats this until all are new. If the new version never becomes ready, the update stops there and the old pods keep serving.
+
+So everything depends on an honest readiness probe. If it says "ready" too early, broken pods get real traffic. Old and new run side by side for a while, so both must understand the same data.
+# maxSurge/maxUnavailable
+With 4 copies, a surge of 1 and 0 unavailable, there are at most 5 pods and never fewer than 4 ready. This is the careful setting, and it needs room for one more pod.
+
+With 0 surge and 1 unavailable, no extra room is needed, but you run on 3 during the update. Higher numbers make updates faster and riskier. The default is 25% for both. If your cluster is full, a surge pod can't start and the update hangs.
+# Rollout history
+Each change to the pod's description, such as a new image, becomes a numbered revision. Changing only the number of copies doesn't. See them with `kubectl rollout history` and go back with `kubectl rollout undo`.
+
+By default the last 10 old versions are kept. An undo is a normal rolling update towards the older version. It doesn't touch your ConfigMaps or your database, so check whether those changed as well.
+# Progress deadlines
+The default is 10 minutes without progress. Then the Deployment is marked with ProgressDeadlineExceeded, and `kubectl rollout status` ends with an error. The old pods go on working.
+
+Kubernetes leaves the decision to you or your deploy script. A good script waits for the status, and if that fails, it runs the undo. Without that, a broken half-finished update can sit there for days unseen.
+
+@d4.learn.1
+# Horizontal Pod Autoscaler (HPA)
+You set a target, say 60% CPU, with a lowest and highest number of pods. Every 15 seconds it compares. If 2 pods run at 120%, it works out that 4 are needed: 2 times 120 divided by 60.
+
+It grows quickly but shrinks slowly, waiting about 5 minutes by default so it doesn't jump up and down. It isn't instant either: new pods have to start and become ready. For a crowd you know is coming, such as kick-off, add copies beforehand.
+# metrics-server
+It asks the kubelet on every node for current usage and keeps only the latest values. It's what makes `kubectl top` work.
+
+It isn't a monitoring system. There's no history and there are no charts, which is what Prometheus is for. In Minikube, you switch it on as an add-on and wait a minute or two for the first numbers. If the autoscaler shows `<unknown>`, check here first.
+# Requests
+If a pod requests 200m and uses 100m, it's at 50%. If it requests 50m and uses the same 100m, it's at 200%. So a wrong request leads to wrong scaling, even though the app behaves the same.
+
+Set the request to what a normally busy pod uses. Every container in the pod needs one, including helpers. If one is missing, the autoscaler can't work out the percentage and may do nothing at all.
+# CPU throttling
+Time is cut into slices of a tenth of a second. If your limit is half a core, you may use 50 milliseconds of each slice. Once that's gone, your app is paused until the next slice.
+
+From the outside it looks like random slowness: average CPU seems fine, but some requests take much longer. There's no error and no restart, so it's easy to miss. Raise the limit, or make the work lighter.
+# OOM termination
+Memory can't be slowed down like CPU, so the kernel ends the process at once. You'll see OOMKilled as the reason and 137 as the exit code. Then the container starts again.
+
+Ask which of two cases it is. If memory climbs steadily for hours, the app has a leak, and a higher limit only delays the crash. If it jumps under heavy load and then falls, the limit is probably too low. A chart of memory over time tells them apart.
+
+@d4.learn.2
+# StatefulSet
+Pods in a Deployment are all alike, with random names. In a StatefulSet they're numbered: `postgres-0`, `postgres-1`. If `postgres-0` is replaced, the new one has the same name and gets the same disk back.
+
+They also start and stop in order. What it doesn't do is copy data between them. Two PostgreSQL pods don't become a replicated database by themselves. For that you need extra setup, a special operator or, very often, a managed database.
+# PVC
+PVC stands for PersistentVolumeClaim. Your pod doesn't care which disk it gets. It asks for a size, and Kubernetes finds or makes a matching disk, called a PersistentVolume.
+
+When the pod goes, the claim stays, so the next pod finds the data again. If you delete the claim, the disk is often deleted too. If a claim stays Pending, there's usually no disk that fits or no storage class to make one.
+# Storage class
+It works like a menu: a fast one on SSD, a cheap one on slower disks. When a claim names a class, a disk of that kind is created automatically. If the claim names none, the default is used.
+
+It also decides what happens to the disk when the claim is deleted: Delete removes it, and Retain keeps it. For anything important, know which one you have. Minikube's default simply uses a folder on its own machine.
+# Graceful shutdown
+Kubernetes sends SIGTERM and waits 30 seconds by default. PostgreSQL uses that time to finish transactions and write everything to disk. If it's killed too early, it can still recover from its own log, but starting takes longer.
+
+There's a small trap for web apps. The pod is taken off the service's list at the same moment as it gets the signal, so a few requests can still arrive. A short pause of some seconds before stopping avoids those errors.
+# Persistent state
+Ask this about every part of your system: if I delete this pod now, what do I lose? For the API, nothing. For Redis as a cache, only speed. For PostgreSQL, everything, unless it has a proper disk.
+
+Keep state in as few places as possible, and look after those well. A disk that survives a restart still isn't a backup. It doesn't protect you from a wrong DELETE command or a broken disk. Make backups, and test that you can restore them.
+
+@d4.learn.3
+# Ingress controller and routing
+If you create an Ingress in a cluster without a controller, nothing happens and you get no error. In Minikube, you switch one on with the ingress add-on.
+
+The controller watches for Ingress rules and turns them into its own settings. When a page fails, follow the path: controller, rule, service, endpoints, pod. A 404 usually means no rule matched the host or the path. A 503 usually means the rule matched but there was no ready pod behind it.
+# TLS termination
+The certificate lives in one place, stored as a Secret, so your apps don't need to handle it. A tool called cert-manager can fetch and renew certificates for you.
+
+After the entrance, traffic inside the cluster is often plain HTTP. For many teams that's fine. If the rules are stricter, traffic is encrypted all the way, which is called end-to-end or mutual TLS. Know which one you have when somebody asks about security.
+# Basic RBAC
+RBAC stands for role-based access control. A Role is a list of allowed actions, such as "read pods in sports-lab". A RoleBinding gives that role to a person or a program. ClusterRole does the same for the whole cluster.
+
+Everything is forbidden until it's allowed. Programs have identities too, called service accounts. Your deploy script should be able to update one Deployment and nothing more. Test it with `kubectl auth can-i delete pods`.
+# kubeconfig
+It normally lives in `.kube/config` in your home folder. It holds three lists: clusters, users and contexts. A context joins a cluster, a user and a default namespace under one short name.
+
+Switch with `kubectl config use-context`. Many real accidents happen because someone thought they were on the test cluster. The file can also contain keys that give full access, so treat it like a password. Never share it or put it in Git.
+
+@d4.learn.4
+# Helm charts
+Without Helm, you'd have nearly the same YAML files for testing and for production, and you'd have to change both every time. A chart turns them into templates with gaps to fill in.
+
+There are also ready-made charts for well-known software, so you can install Prometheus or Redis with one command. Do look at what a chart creates before you use it. For a small lab, plain files are perfectly fine.
+# Values
+The defaults are in a file called `values.yaml`. You override them with your own file or on the command line, so you might have one small file for testing and one for production.
+
+Before you install, `helm template` shows the finished YAML with your values filled in. It's the best way to see what will really be sent, and to find mistakes early. Don't put passwords in values files that go into Git.
+# Upgrades
+Helm compares the last version with the new one and changes only what's different. Every install or upgrade is saved as a numbered release.
+
+Two options are worth knowing. `--install` creates the app if it isn't there yet, so one command works in both cases. `--wait` waits until the pods are ready, so your script notices a failure. After that, the update itself is a normal Kubernetes rolling update.
+# Rollback concepts
+See the list with `helm history` and return with `helm rollback`. It's wider than `kubectl rollout undo`, because it brings back everything in the chart, including ConfigMaps and services, not only the Deployment.
+
+It still doesn't undo changes in your database. The rule from day 2 holds here too: keep database changes compatible with the version before, so that going back stays possible.
+
+@d4.learn.5
+# Application replicas
+Two copies mean one can crash or be updated without anyone noticing. But copies only help if they don't share the same weakness. If both use one database and that goes down, both fail.
+
+Check where they run as well. Two copies on the same node disappear together. Rules called topology spread constraints and anti-affinity ask Kubernetes to place them on different nodes.
+# Node scaling
+The two kinds of scaling work together. First the HPA wants more pods. If they don't fit, they stay Pending. Then a cluster autoscaler sees the Pending pods and asks the cloud for another machine.
+
+A new machine often takes a minute or more to be ready, so it can't save you from a sudden rush. For big matches, teams add machines in advance. Minikube is limited to your PC, so you can't see this part in the lab.
+# Actual high availability
+Go through the system and ask of each part: what if exactly this fails? If the answer is "everything stops", you've found a single point of failure. In your lab that's the one node, the one Kafka broker and the one PostgreSQL.
+
+Real setups spread copies over several zones, which are separate buildings with their own power. They keep the database replicated and practise the switch-over. In an interview, say honestly that your lab has many copies but isn't highly available, and explain why.
+
+@d5.learn.0
+# Kafka brokers
+A cluster usually has at least three brokers. Each partition has copies on several of them. One copy is the leader, which handles writing and normally reading. The others follow along, and if the leader fails, one of them takes over.
+
+Your app only needs the address of one broker to begin with. That broker tells it where all the others are. In your lab there's just one broker, so if it stops, everything stops.
+# Topics
+Think of a logbook you can only add to at the end. Nobody changes earlier lines. Each topic holds one kind of event, and many different apps can read it without getting in each other's way.
+
+That's the big benefit: the simulator writes goals once, and the scoreboard, the statistics and the notifications each read them independently. You can add a new reader next month without touching the writer.
+# Partitions
+Each partition is its own separate logbook. With 3 partitions, up to 3 readers in one group can work at the same time, each on its own.
+
+So the number of partitions is the limit for sharing the work. You can add more later, but never fewer, and adding changes where keys end up. Choose with a bit of room to grow, but don't pick hundreds without reason, because each one costs memory and time.
+# Records
+The value is the content, often as JSON: which match, which team, what happened. The key decides the partition. There can also be headers, which are small extra notes such as where the event came from.
+
+To Kafka, all of it is only bytes. It doesn't check whether your JSON is correct. So your reader must check, or both sides must agree on a schema. Keep records small. A video belongs in file storage, with only its link in Kafka.
+# Keys
+Kafka calculates a number from the key and uses it to choose the partition. The same key always gives the same partition, as long as the number of partitions doesn't change.
+
+With `match_id` as the key, all events of one match stay in order. A bad choice of key causes trouble. If one match gets most of the events, its partition is overloaded while the others are idle. That's called a hot partition. Without a key, events are spread out, and you lose the order.
+# Retention
+The default is 7 days. You can set a time or a size per topic. When it's reached, the oldest events are deleted, whether or not anyone has read them.
+
+This is both a gift and a danger. You can go back and read yesterday's events again after fixing a bug. But if your reader is down for longer than the retention time, it loses events for good. There's also compaction, which keeps only the newest event for each key.
+# Offsets
+The first event in a partition has offset 0, the next 1, and so on. Each group of readers saves how far it has got in Kafka itself. This is called committing the offset.
+
+After a restart, it continues from there. The moment you commit decides what happens in a crash. Commit too early, and you can lose an event. Commit after the work is done, and you may see one twice. An offset only means something together with its partition.
+
+@d5.learn.1
+# Producers
+They collect events for a few milliseconds and send them in batches, which is much faster than one by one. That's why a program must "flush" before it ends. Otherwise the last events may never leave.
+
+Sending can also fail, so check the delivery result and don't just hope. Modern producers can be idempotent: if a send is repeated after a network error, Kafka recognises the copy and stores it only once.
+# Acknowledgements
+There are three levels. `acks=0` doesn't wait at all: fast, but events can vanish. `acks=1` waits for the leader only, so an event is lost if the leader dies right after. `acks=all` waits for every copy that's keeping up.
+
+For full safety, combine `acks=all` with a rule that at least two copies must be up to date, called `min.insync.replicas`. For match results you'd choose safety. For mouse movements, speed is fine.
+# Consumer groups
+All readers with the same `group.id` are one team and split the partitions between them. A different group is a different team and gets every event again, with its own bookmark.
+
+With 3 partitions and 2 readers, one gets two partitions and the other gets one. With 4 readers, one sits idle, because a partition can't be shared within a group. So adding readers only helps until you reach the number of partitions.
+# Rebalances
+In the simple version, all readers pause for a moment while the partitions are handed out again. If that happens constantly, very little work gets done.
+
+A common cause is a reader that takes too long on one batch. Kafka thinks it's dead and gives its partitions away. Then the event is processed a second time by somebody else. Newer methods move only a few partitions at a time, so the pause is much shorter.
+# Lag
+It's the newest offset in a partition minus the offset the group has committed. A little lag that goes up and down is normal. Lag that keeps growing means events arrive faster than you handle them.
+
+Lag is the best single health number for a reader. One trap: a reader that's stopped can't report its own lag, so measure it from the outside. Also think in time and not only in events. "500 behind" is nothing at 1,000 per second, but a lot at 1 per second.
+
+@d5.learn.2
+# Per-partition ordering
+If a goal and then a correction go into the same partition, everyone reads them in that order. If they go into different partitions, the correction might be read first.
+
+You rarely need order across everything. You need it within one match, so use the match as the key. Inside your own reader you can still break the order, for example by handling events in parallel threads. A sequence number in each event helps you notice gaps and mix-ups.
+# At-most-once
+This happens when you commit first and work afterwards. If the program crashes in between, the bookmark has already moved on, and the event is never handled.
+
+That can be fine where a missing value doesn't matter, such as a temperature that's measured every second. It's wrong for goals and payments. Watch out: automatic commits in Kafka libraries can cause this without you noticing.
+# At-least-once
+Here you do the work first and commit afterwards. If the program crashes in between, the event arrives again after the restart. Nothing is lost, but some things are done twice.
+
+It's popular because repeats can be handled, but lost events can't be brought back. Your job is to make repeats harmless, for example by remembering each event ID. In interviews, "at-least-once delivery with idempotent processing" is a strong answer.
+# Limits of exactly-once guarantees
+Kafka has transactions that join reading, writing to another topic and committing into one step. They only cover Kafka. Your database, an email or a payment service isn't part of that transaction.
+
+So the question isn't "can the event arrive twice?" but "does it matter if it does?". Save the event ID and the new score in one database transaction, and a repeat changes nothing. People call this effectively once.
+
+@d5.learn.3
+# Idempotency
+A lift button is a good example: pressing it five times still calls one lift. "Set the score to 2" is idempotent. "Add 1 to the score" isn't.
+
+To make "add 1" safe, give each event a unique ID and store it in a table that refuses duplicates. In the same transaction, change the score only if the ID was new. The two must succeed or fail together. If you did them separately, a crash in between would leave you with a wrong score.
+# Retry policies
+First ask what kind of failure it is. If the database is restarting, it'll be back in a moment, so wait and try again. If the event is broken, no number of tries will help, so set it aside at once.
+
+While you retry one event, everything behind it in that partition waits. So limit the tries and wait a bit longer each time. If the database is still down after that, stop without committing. The event stays in Kafka and is handled later. Don't throw it away.
+# Dead-letter topics
+Without one, a single broken event can block a partition forever: read, fail, restart, read it again. This is called a poison message.
+
+Move it to the dead-letter topic with the reason, wait until Kafka confirms it, and only then commit the original. It isn't a bin, so somebody has to look at it. Set an alarm for new arrivals, fix the cause and send the events through again if needed.
+# Event timestamps
+A phone in a tunnel may send its events ten minutes late. If you count goals per minute by arrival time, they end up in the wrong minute.
+
+So keep both times: when it happened, called event time, and when you handled it, called processing time. Always store times in UTC with the time zone included. And don't trust times alone for ordering, because the clocks on two machines never agree exactly.
+# Schema evolution
+Writers and readers are never updated at the same second, and old events stay in the topic for days. So new readers must understand old events, and old readers shouldn't break on new ones.
+
+Adding an optional field is safe. Renaming or removing one, or changing a number to text, isn't. For big changes, add the new field beside the old one and remove the old one later. A schema registry can check this automatically and refuse unsafe changes.
+# Backpressure
+Think of a bath with the tap running faster than the drain. Something has to give. With Kafka, the events simply wait on disk, so your reader takes only as many as it can handle. That's a great strength.
+
+But waiting isn't a solution if the lag never shrinks. Then you can make the work faster, save in batches, add readers and partitions, or drop events that no longer matter. For a live score, only the newest value is interesting anyway.
+
+@d5.learn.4
+# Kafka vs Redis Pub/Sub vs task queues
+Ask three questions. Do I need to read it again later? Do several apps need the same event? Is it a fact or a job?
+
+Goals are facts that many need: Kafka. "Look again, something changed" is a quick shout that may be missed: Redis Pub/Sub. "Send this one email" is a job for exactly one worker: a queue such as RabbitMQ, SQS or Celery. In your lab, Kafka holds the truth and Redis only wakes up the screens.
+# Kinesis overview
+The ideas are the same under different names. A topic is a stream, a partition is a shard, and the key works the same way. AWS runs the servers, so you have less to look after.
+
+You also have less control and you're tied to AWS. Each shard has a fixed limit of about 1 MB or 1,000 records per second for writing. AWS also offers MSK, which is real Kafka run by Amazon. If you understand partitions, keys and lag, you'll find your way around both.
+# When Flink/Spark are useful
+Your lab's reader handles one event at a time, and a plain Python program is enough. It gets hard when you need to remember things across many events: "shots per team in the last five minutes", or "join these two streams".
+
+Then you have to deal with late events, saving the state and recovering after a crash. Flink does this for you, event by event. Spark usually works in small batches and is strong with large stored data. Don't start with them. They're powerful but a lot of work to run.
+
+@d6.learn.0
+# Logs vs metrics vs traces
+They work together. A metric shows that errors went up at 20:14, so you know something is wrong and how bad it is. A trace shows that the time was lost in the database call. The logs from that moment show the exact message.
+
+Metrics are cheap, because they're only numbers, so you can keep them for a long time and set alarms on them. Logs and traces are detailed and larger, so they're often kept for a shorter time or only in part.
+# Correlation IDs
+One click can touch five services, each writing its own logs. With thousands of users at once, you can't tell which lines belong together.
+
+So the first service makes up an ID, writes it in every log line and passes it on, usually in an HTTP header or a Kafka header. Search for that ID and you see the whole story in order. In your lab, the `event_id` can do the same job, from the simulator to the scoreboard.
+# Structured logs
+Compare "Goal saved for m1 in 35 ms" with separate fields for the message, the match and the duration. A person can read both. But only the second lets you ask for "all events of m1 that took longer than 100 ms".
+
+Use the same field names everywhere, and include the time, the level and the service name. In containers, write logs to the normal output and not to a file. Docker and Kubernetes collect them from there. Never log passwords or personal data.
+# Metric cardinality
+With 5 routes and 4 status codes you have 20 series. That's fine. Add a user ID with 100,000 users and you have 2 million. Prometheus keeps the active ones in memory, so it slows down or crashes.
+
+Use labels only for things with few possible values, such as method, route pattern, status or region. Write the route as `/matches/{id}` and not with the real number. When you need the details of one user or event, that belongs in the logs.
+
+@d6.learn.1
+# Throughput
+For the API it's requests per second. For the consumer it's events per second. It tells you how busy the system is.
+
+Always look at it together with speed and errors. If throughput falls, either fewer people are asking or the system can't keep up, and only the other numbers tell you which. In a load test, watch for the point where you add users but throughput no longer rises. That's your limit.
+# p50/p95/p99 latency
+Sort all requests from fast to slow. p50 is the one in the middle, the typical experience. p95 is near the slow end, and p99 is slower still.
+
+The average hides trouble. If 98 requests take 50 ms and 2 take 5 seconds, the average is about 150 ms and looks harmless. And one page often makes many requests, so a lot of visitors will hit a slow one. Don't average the p95 of several servers, because the result is meaningless. Combine the raw buckets.
+# Error rate
+Use a share and not a count. 50 errors out of 100 requests is a disaster, but 50 out of a million is nothing.
+
+Decide what counts. Usually 5xx answers and timeouts are your fault. A 404 for a wrong address normally isn't. A sudden jump in 4xx after a release can still be your mistake, though. Also remember that a failure can be very fast, so an outage can make your speed numbers look wonderful.
+# Latency budgets
+If the page should answer within 300 ms, you might allow 50 for the network, 50 for the API, 150 for the database, and keep 50 in reserve.
+
+Now each team knows its share, and you see at once which part went over. It also helps you set timeouts: a call inside a 300 ms budget shouldn't be allowed to wait 30 seconds. When calls run one after another, their times add up. If they can run at the same time, only the slowest counts.
+# Availability
+Each extra nine leaves ten times less room for failure. In 30 days, 99% allows about 7 hours of failure, 99.9% about 43 minutes and 99.99% about 4 minutes.
+
+Parts that depend on each other multiply. If a page needs three services with 99.9% each, you only get about 99.7%. When you fail matters too: 5 minutes at night is very different from 5 minutes during a final. That's why many teams count failed requests and not minutes.
+# SLI/SLO/SLA
+An example: the SLI is "the share of score requests answered correctly in under 300 ms". The SLO is "99.9% over 30 days". The SLA is a contract that says what the customer gets back if you miss, say, 99.5%. The SLA is always looser than the SLO.
+
+The part you're allowed to fail, here 0.1%, is called the error budget. While some is left, you can release new things boldly. When it's used up, you work on stability first.
+
+@d6.learn.2
+# Counters
+The number itself, say 48,213 requests since the start, tells you little. How fast it rises is what you want, so you always use `rate()` on a counter.
+
+When the app restarts, the counter begins again at 0. Prometheus notices the drop and handles it correctly. By habit, the names end in `_total`. If a value can also go down, it isn't a counter.
+# Gauges
+Memory in use, open connections, consumer lag and temperature are all gauges. You read the value as it is, or look at its average or its highest point over time.
+
+They're snapshots. If Prometheus looks every 15 seconds, a short peak in between stays invisible. So when you need to be sure nothing is missed, count with a counter instead. Don't use `rate()` on a gauge, because the result makes no sense.
+# Histograms
+Each request is sorted into buckets, such as "up to 0.1 s", "up to 0.3 s", "up to 1 s". From the counts, Prometheus estimates the p95. It can also add up the buckets of several servers, which gives you a correct p95 for all of them.
+
+It's an estimate, and only as fine as your buckets. If your target is 300 ms, make sure one bucket ends exactly there. Buckets also cost series, so don't add dozens without a reason.
+# Prometheus scraping
+Most systems have apps send their numbers in. Prometheus does it the other way round and fetches them. The benefit is that it notices straight away when an app doesn't answer. Then the metric `up` becomes 0.
+
+With several copies of your app, it must visit each one. If it goes through a load balancer, it gets a different copy every time, and the numbers jump around. Jobs that finish before anyone can visit need a small helper called the Pushgateway.
+# PromQL
+Start with a name, filter with labels, then calculate. `http_requests_total{status="500"}` picks the errors. `rate(...[5m])` turns that into a speed over the last five minutes. `sum by (route) (...)` groups it per page.
+
+The order matters: first `rate`, then `sum`. The other way round gives wrong results after a restart. The time window should cover at least four visits, so with one every 15 seconds use at least one minute. Try things out on the Prometheus page before you build a dashboard.
+
+@d6.learn.3
+# Load testing
+You want to answer one question: can the system carry the traffic we expect, and still be fast enough? Write the target down first, such as "p95 under 300 ms with 25 users". Otherwise any result looks fine.
+
+Make it realistic. Real people pause between clicks and open different pages. If you always ask for the same match, everything comes from the cache and the result is too good. Only test systems that belong to you, because a load test looks just like an attack.
+# Ramp-up
+If you start with 50 users at once, you only see that it breaks. If you go from 10 to 25 to 50 and hold each step for a while, you see where it starts to break.
+
+Stay long enough at each step for the numbers to settle, at least 30 seconds and better a few minutes. It also gives caches and connections time to warm up, and lets the autoscaler react. Write down the results of every step so you can compare them later.
+# Spike testing
+In sport, this is the most important test. When a goal is scored, thousands of people open the app in the same few seconds. Autoscaling is too slow for that.
+
+Look at two things. What happens at the peak: does it get slower, or does it collapse? And what happens afterwards: does it recover by itself, or stay broken until somebody restarts it? A system that recovers by itself is worth more than one that's a little faster.
+# Saturation
+It can be CPU, memory, disk, network, or something less obvious such as the number of database connections. As something fills up, waiting time doesn't rise evenly. It shoots up near the end.
+
+Think of a motorway: at 70% full it flows, and at 95% it stands still. So don't plan to run at 100%. Watch queues and waiting times, because they warn you earlier than the usage percentage does.
+# Bottleneck isolation
+A chain is only as strong as its weakest link. If the database is the limit, more copies of the API make it worse, because they send it even more questions.
+
+Under load, go through each part and ask: is it busy, is something waiting for it, does it report errors? Change one thing at a time and test again. When you've fixed one bottleneck, the next one appears somewhere else. That's normal. Stop when you reach your target.
+
+@d6.learn.4
+# Timeouts
+A slow service is often worse than a dead one. If each request waits 60 seconds for it, all your workers are soon waiting, and your healthy service stops answering too.
+
+So every call over the network needs a timeout. Many libraries have none by default, or a very long one. Choose it from measurements, a little above the normal p99. The inner timeouts should be shorter than the outer ones, so there's still time to give a proper answer.
+# Backoff with jitter
+Imagine 1,000 clients lose their connection at the same moment. If they all wait exactly 1 second, all 1,000 come back together and knock the service over again.
+
+So each one doubles its wait after every failure: 1, 2, 4, 8 seconds, up to a maximum. And each picks a random moment within that time, which is the jitter. The crowd is then spread out evenly. Your scoreboard should do the same when it reconnects.
+# Bounded retries
+Two or three tries are usually enough. After that, the problem is probably not a hiccup, and more tries only add load.
+
+Beware of layers. If three services call each other and each tries three times, one click becomes 27 requests at the bottom. So retry in one place only. And only repeat what's safe to repeat: a 503 or a timeout on a read, but not a 400, which will be wrong every time.
+# Circuit breakers
+It works like the fuse in your house. Normally it's closed and calls go through. After too many failures it opens, and calls fail at once without even trying.
+
+After a short time it lets one test call through. If that works, it closes again. If not, it stays open. This gives the broken service peace to recover, and your users get a quick answer and don't have to wait. Combine it with a sensible replacement, such as the last known score.
+# Caching
+The hard part is knowing when the copy is out of date. The simplest way is a time limit. A score that's kept for 5 seconds is never more than 5 seconds old, and the database gets one question every 5 seconds and not thousands.
+
+There's a trap when a popular entry expires: suddenly everyone asks the database at once. That's called a stampede. You can let one request refresh it while the others get the old value. And never rely on the cache being there, because it may be empty at any time.
+# Graceful degradation
+Decide beforehand what must work and what's nice to have. If the statistics fail, the page can hide them and still show the score. If live updates fail, the page can ask again every 10 seconds.
+
+Tell the user honestly, for example "Last updated 2 minutes ago". An old score that looks live is worse than a clear message. Practise it as well, because a fallback that's never tested usually doesn't work when you need it.
+
+@d6.learn.5
+# Distributed tracing
+A trace is made of spans. Each span is one piece of work, such as "API request" or "database query", with a start and an end. Drawn below each other, they look like a staircase, and you see at once where the time goes.
+
+For this to work, each service must pass on the trace ID, usually in a header called `traceparent`. With Kafka, it goes into the record's headers. Because traces are large, usually only some are kept: a few normal ones and, if possible, all the slow or failed ones.
+# OpenTelemetry concepts
+In the past, each tool had its own library, and changing tools meant changing all your code. With OpenTelemetry you add it once and choose later where the data goes.
+
+It has three parts. The libraries in your app create the data, often automatically for web servers and databases. The collector receives, filters and forwards it. Then a separate tool, such as Jaeger, Tempo or a paid service, stores and shows it. OpenTelemetry itself doesn't store anything.
+# Alerting
+Alert on what users feel: errors, slowness, scores that don't change. High CPU alone isn't a reason to wake anyone if everything is fast.
+
+Each alert should need a person and say what to do, ideally with a link to a runbook. Let it wait a little, for example "for 1 minute", so that a short blip doesn't ring. If alarms go off all the time for nothing, people stop looking. That's how the real one gets missed.
+# Incident runbooks
+At three in the morning, nobody thinks clearly. A runbook does the thinking in advance. For each problem, write down: how do I recognise it, what do I check first, how do I stop the damage, how do I know it's fixed, and who do I call?
+
+Use exact commands and not vague advice. Test it by letting someone else follow it. After every incident, add what was missing. During an outage the order is always: first help the users, then look for the cause.
+
+@d7.learn.0
+# Capture
+In a stadium there are many cameras, and a production team picks the picture you see. Raw video is enormous: Full HD can be more than a gigabit per second, far too much to send over a normal connection.
+
+So it's compressed for the first time right there. Whatever goes wrong here can't be repaired later. If the picture is lost at the source, no server can bring it back. That's why important matches have a second camera feed and a second line.
+# Ingest
+It's the one place where everything comes together, so a failure here means a black screen for everyone. Professional setups send the same signal to two places at once, over two different networks.
+
+The server also checks what comes in: is the bitrate right, are pictures missing, is there sound? The quality should be higher than what viewers get in the end, because each later conversion loses a bit.
+# Encode/transcode
+Encoding squeezes raw video. Transcoding opens compressed video and squeezes it again in a different form. From one incoming signal you make a ladder: for example 1080p, 720p, 480p and 360p.
+
+This needs a great deal of computing power, and live it must keep up with real time. If the encoder needs 1.1 seconds for each second of video, it falls further and further behind. That's why graphics cards or special chips are often used.
+# Package
+The video itself isn't changed any more here. It's only cut up and labelled so that phones, browsers and TVs understand it. Every few seconds, a new piece is added to the list.
+
+Encryption for DRM is usually added at this point. The same pieces can often be used for HLS and DASH if they're stored in a shared format called CMAF. That saves storage, and the CDN has fewer different files to keep.
+# Origin
+It can be a simple web server or a storage service. Its load should be small, because viewers don't come here directly. Only the CDN fetches each piece, about once per location.
+
+If the CDN isn't working properly, all the viewers suddenly land here, and it can't cope. So have a second origin and close the direct way in, so that only the CDN gets access. In your lab, a small Nginx plays this part.
+# CDN
+CDN stands for content delivery network. When a viewer in Berlin asks for a piece, the nearest location answers. If it doesn't have the piece yet, it fetches it once and keeps it for everyone else nearby.
+
+That makes it fast, because the way is short, and it takes the load off your server. With a million viewers and a 99% hit rate, the origin still sees only 1% of the requests. Large events often use two CDNs, in case one fails.
+# Player
+It first loads the playlist, then the pieces, and keeps a few seconds in reserve. It measures how fast each piece arrives and picks the quality for the next one.
+
+The player is the only part that knows what the viewer really sees. So have it report how long the start takes, how often playback stalls and which quality is used. All your servers can be green while viewers are staring at a spinning circle.
+
+@d7.learn.1
+# RTMP and SRT (ingest)
+RTMP comes from the days of Flash. Browsers no longer play it, but nearly every camera tool can still send it, including OBS. It runs over TCP, so lost data on a poor line makes everything wait.
+
+SRT runs over UDP and only asks again for the pieces that are missing, within a time you set. It can also encrypt. For a stadium with a shaky connection, it's usually the better choice.
+# HLS and MPEG-DASH (HTTP delivery)
+Because they're ordinary files over HTTP, they pass through firewalls, and any CDN can store them. That's the reason they reach millions of viewers so cheaply.
+
+They're very similar. HLS uses text playlists ending in `.m3u8`, and DASH uses an XML file ending in `.mpd`. Apple devices play HLS directly. Most other browsers need a small library such as hls.js. The normal delay is about 6 to 30 seconds. Low-latency versions get it down to a few seconds.
+# WebRTC (interactive low-latency use)
+It sends video over UDP straight away, without collecting pieces first. That's perfect when people have to react to each other: video calls, live betting, interviews.
+
+It can't use a normal CDN, because there are no files to store. Each viewer needs a live connection to a server, and that gets expensive with large audiences. So ask first how much delay is really acceptable. For most people watching a match, a few seconds are fine.
+
+@d7.learn.2
+# Codecs vs container formats
+Two files can both end in `.mp4` and yet one plays and the other doesn't, because the codec inside is different. "My browser can't play this MP4" is usually a codec problem.
+
+H.264 plays almost everywhere. H.265 and AV1 need much less data for the same quality, but take more effort to create and don't run on every device. Changing only the container is quick and loses nothing. Changing the codec takes time and costs a little quality.
+# Keyframes/GOP
+GOP stands for group of pictures. A player can only start at a keyframe, because the other pictures need it to build on. So a piece of video must begin with one.
+
+At 25 pictures per second, a keyframe every 50 pictures means one every 2 seconds. That fits 2-second pieces exactly. If the keyframes don't match the length of the pieces, the cuts land somewhere else and the pieces come out uneven. More keyframes also mean more data.
+# Manifests
+With HLS there are two levels. The master playlist lists the qualities, with their resolution and the data rate they need. Each quality has its own playlist with the names and lengths of the pieces.
+
+In a live stream, the playlist only shows the last few pieces, and the player loads it again and again. A sequence number says which piece is the first in the list. If that number stops rising, no new video is being made, even though the server still answers happily.
+# Segments
+Every piece is an ordinary file and usually lasts 2 to 6 seconds. Once written, it never changes, which makes it ideal for storing on a CDN.
+
+They must have the same cuts in every quality. Only then can the player take piece 41 in 720p and piece 42 in 360p without a jump. A missing piece gives a 404. Some players skip it, others stop.
+# Bitrates
+Typical values for H.264 are about 1 Mbit/s for 360p, 3 for 720p and 5 to 6 for 1080p. Sport needs more than a talk show, because the whole picture is moving all the time.
+
+It's also what you pay for. A 5 Mbit/s stream is about 2.25 GB per hour for each viewer. With 100,000 viewers that's 225,000 GB per hour. So a better codec doesn't only save the viewer's data. It also saves a lot of money.
+# Adaptive bitrate (ABR)
+The player begins carefully with a low or medium quality. If the pieces arrive quickly and the reserve is full, it goes up. If the reserve shrinks, it goes down before the picture stops.
+
+This only happens between pieces, never in the middle of one. A slightly blurry picture is annoying, but a frozen one makes people leave. Offer sensible steps: if there's a big gap between 360p and 1080p, the player jumps back and forth or stays too low.
+
+@d7.learn.3
+# Live latency
+The delay adds up from every stop: encoding, filling a piece, copying to the CDN, loading the playlist and the reserve in the player. The last one is usually the biggest, because many players hold about three pieces.
+
+With 6-second pieces, that alone is about 18 seconds. It matters in sport, because a neighbour with ordinary TV cheers first, or your phone shows the goal as a message before you see it. Measure it by filming a clock and comparing it with the picture.
+# Segment length
+A piece can only be sent once it's finished. So a 6-second piece is always at least 6 seconds old. With 2 seconds, that part of the delay is much smaller.
+
+But three times as many files means three times as many requests and more keyframes, so worse compression. And if the reserve is only a few seconds, a short hiccup is enough to stop playback. Many choose 4 to 6 seconds for ordinary streams and 2 when delay matters. Low-latency HLS sends even smaller parts of a piece.
+# Buffering
+The reserve is like a water tank. The network fills it unevenly, and the player empties it steadily. As long as there's something in it, you don't notice any trouble.
+
+A bigger tank is safer but adds delay, so you always have to weigh the two. The most important number is the share of time that people spend waiting, called the rebuffer ratio. Even 1% is noticed, and people start to leave.
+# CDN caching
+If a finished piece is kept for hours, that's no problem. If a live playlist is kept for a minute, viewers are stuck in the past and the player thinks the stream has ended. About half the length of a piece is a good value for it.
+
+Take care with errors too. If a 404 is stored for a piece that appears a second later, viewers keep getting "not found". And if each viewer's address has a personal key in it, make sure the CDN ignores it for storing, or every request looks new.
+# Origin protection
+When a new piece appears, a hundred CDN locations may ask for it in the same second. Two things help. With request collapsing, each location asks only once, however many viewers are waiting. An origin shield is one extra layer in the middle, and only that layer asks your server.
+
+Also make sure nobody can go around the CDN, for example with a secret header or a list of allowed addresses. And keep a second origin ready.
+# Stream health
+Watch both ends. On the sending side: is the encoder running at full speed (1.0 or more), is the bitrate steady, does a new piece appear on time? On the viewer's side: how long until it starts, how often does it stall, how many errors are there?
+
+A very useful alarm is "the newest piece is older than three piece lengths". It rings when the encoder is stuck, even if every server says 200 OK. That's the most deceptive fault in live video.
+
+@d7.learn.4
+# Traffic spikes
+Most viewers arrive within a few minutes around kick-off. And it isn't only the video. Everyone logs in, checks their subscription and loads the start page at the same time. Those small services often break before the video does.
+
+So add capacity beforehand, tell the CDN what to expect and test with realistic numbers. Don't release anything new just before a big match. After a short outage, the next wave comes, because everyone tries again at once.
+# Regional redundancy
+There are two common ways. In active-passive, the second place waits and takes over if needed. It's cheaper, but the switch takes time. In active-active, both work all the time, and if one fails, the other carries everything. So each must be big enough to do it alone.
+
+The hard part is data, which needs time to travel between places. Decide how much you may lose and how long the switch may take. These are called RPO and RTO. And practise it, because an untested switch rarely works.
+# Viewer authorization
+There are two separate questions. Who are you? That's logging in. May you watch this? That depends on the subscription, the country and the match.
+
+The CDN can't ask your database for every piece. So after one check, the player gets a link or a cookie with a signature and an end time, and the CDN can check that by itself. A short life makes shared links useless quickly. Many services also limit how many devices can watch at the same time.
+# Rights/DRM
+DRM stands for digital rights management. The pieces are encrypted, and the player gets the key from a licence server after a check. There are three big systems: Widevine for Chrome and Android, FairPlay for Apple and PlayReady for Microsoft. You usually need all three.
+
+It doesn't stop everything, because someone can always film the screen. Still, rights holders often demand it in the contract. For you, it means one more service that must be up at kick-off. If the licence server fails, nobody can watch.
+# Geo controls
+The country is guessed from the viewer's IP address, usually right at the CDN. It isn't perfect. VPNs can hide it, and people near a border or on mobile networks are sometimes placed wrongly.
+
+So plan a clear message, such as "This match isn't available in your country", and not just an error. Rules can also change per match, and there may be local blackouts. Keep them in settings that can be changed without a new release.
+</script>
 <script>
 const DATA=[{"id": "warmup", "sections": [{"k": "intro", "title": "7-Day DevOps & Real-Time Streaming Preparation Plan", "blocks": [{"t": "p", "x": "**Goal:** Be ready to contribute to a production engineering project for a major sports streaming company, explain architectural decisions, diagnose failures independently, and demonstrate practical DevOps skills."}, {"t": "p", "x": "**Assumed schedule:** 4–6 focused hours per day. Scale the optional tasks down if time is limited. The client's actual stack and whether the project concerns video delivery or event processing are not confirmed. CI/CD, Kubernetes and data streaming are the core priorities; Day 7 covers video delivery separately."}]}, {"k": "project", "title": "The project: Live Sports Engineering Lab", "blocks": [{"t": "p", "x": "Build one system throughout the week rather than seven disconnected tutorials. Use simulated football events and a synthetic silent video feed. No client data, licenses, paid cloud infrastructure or production credentials are needed."}, {"t": "code", "lang": "mermaid", "x": "flowchart TD\n    A[Match event simulator] --> K[Kafka: match-events]\n    K --> W[Python consumer]\n    W --> P[(PostgreSQL: events and match state)]\n    W --> R[Redis Pub/Sub: live notifications]\n    P --> API[FastAPI: REST and WebSockets]\n    R --> API\n    API --> UI[Minimal live scores dashboard]\n    NG[Nginx reverse proxy] --> API\n    API --> M[Prometheus and Grafana]\n    W --> M\n    CI[GitHub Actions] --> REG[Container registry]\n    REG --> K8[Kubernetes: application workloads]\n    V[Synthetic video feed] --> F[FFmpeg HLS packaging]\n    F --> O[HTTP origin]\n    O --> PL[Video player]"}]}, {"k": "stack", "title": "Stack", "blocks": [{"t": "ul", "items": ["Python, FastAPI, pytest, a minimal HTML/JS dashboard (React only if you have spare time).", "Docker, Docker Compose, Nginx, PostgreSQL, Redis.", "GitHub Actions, GitHub Container Registry (GHCR), Git.", "Minikube, kubectl, Helm (optional practice).", "Apache Kafka, confluent-kafka Python client.", "Prometheus, Grafana, k6, FFmpeg and an HLS-capable player."]}, {"t": "p", "x": "Keep the UI basic. Infrastructure reliability and troubleshooting matter more than frontend polish."}]}, {"k": "windows", "title": "How to run it on Windows", "blocks": [{"t": "p", "x": "Docker Desktop runs every component as a Linux container. You download an image, use it, and delete it when you're done. Add each one on the day you need it."}, {"t": "table", "head": ["Component", "Image", "Day"], "rows": [["Your API, simulator and consumer", "Built by you from `python:3.12-slim`", "1 and 5"], ["Redis", "`redis:7`", "1"], ["PostgreSQL", "`postgres:17`", "1"], ["Nginx", "`nginx:1.27`", "1"], ["Kafka", "`apache/kafka:3.9.0`", "5"], ["Prometheus", "`prom/prometheus:v3.0.1`", "6"], ["Grafana", "`grafana/grafana:11.4.0`", "6"], ["k6 load tests", "`grafana/k6:0.55.0`", "6"], ["FFmpeg", "`linuxserver/ffmpeg:latest`", "7"]]}, {"t": "p", "x": "Kubernetes is the exception: Minikube creates the cluster inside Docker for you. GitHub Actions runs on GitHub, so there is nothing to install."}, {"t": "p", "x": "Run these from the folder that holds your `compose.yaml`:"}, {"t": "code", "lang": "powershell", "x": "docker compose up -d      # start everything\ndocker compose stop       # finish for the day, keep your data\ndocker compose down       # delete the containers, keep named volumes"}, {"t": "p", "x": "Run the commands in this roadmap in PowerShell. Run `.sh` scripts in Git Bash, and save them with LF line endings or they can fail inside Linux containers."}]}, {"k": "setup", "title": "Before starting (30–45 minutes)", "blocks": [{"t": "tasks", "items": ["Start Docker Desktop, which includes Compose v2. Check that Git (with Git Bash) and Python work, then install Minikube with `winget install Kubernetes.minikube`. You don't need a separate Linux system.", "Create a GitHub repository named `sports-streaming-lab` and a local Python virtual environment.", "Check `docker version`, `docker compose version`, `git --version`, `python --version`, `kubectl version --client` and `minikube version`.", "Reserve a working target of roughly 8 GB free RAM where possible. If constrained, stop the cluster while running Compose and start only required services.", "Pin known-working image and dependency versions, keep credentials in ignored local configuration or a secret store, never check real tokens into Git.", "Create `docs/incidents/`, `docs/architecture.md` and `docs/runbook.md`. Use one branch per failure lab so you can restore a known-good state."]}, {"t": "p", "x": "Suggested repository layout (grow it over the week):"}, {"t": "code", "lang": "text", "x": "sports-streaming-lab/\n  api/\n  simulator/\n  consumer/\n  dashboard/\n  tests/\n  infra/\n    compose.yaml\n    nginx/\n    k8s/\n    monitoring/\n  .github/workflows/\n  loadtests/\n  video/\n  scripts/\n  docs/\n    incidents/\n    architecture.md\n    runbook.md\n  README.md\n  .env.example\n  .gitignore"}]}, {"k": "method", "title": "Daily learning method (non-negotiable)", "blocks": [{"t": "ol", "items": ["**Learn (60–90 min):** Read or watch selected resources. Draw the system and explain each component in your own words.", "**Build (90–120 min):** Implement the happy path and save a baseline.", "**Break (60–90 min):** Introduce failures deliberately, one at a time, in a disposable local environment. Predict the symptom first.", "**Diagnose and repair (45–75 min):** Gather evidence, isolate causes, recover and rerun the test. Do not blindly restart everything or paste a fix before understanding it.", "**Record (15–30 min):** Commit the working version, a regression check, and a brief incident report."]}, {"t": "p", "x": "For every lab, record:"}, {"t": "code", "lang": "markdown", "x": "# Incident: <short title>\n- Expected behaviour:\n- Fault injected:\n- Observed impact and time detected:\n- Evidence (commands, logs, metrics):\n- Hypothesis and test:\n- Root cause:\n- Immediate mitigation:\n- Permanent fix:\n- Recovery verification and time to recover:\n- How to prevent or detect recurrence:"}, {"t": "p", "x": "Give yourself 10–15 minutes to investigate independently before consulting the hints in the tables. All faults and load tests below are restricted to your own lab. Use bounded tests and never target client systems."}]}]}, {"id": "d1", "n": 1, "title": "Docker, Linux and Networking", "objective": "Run a multi-service backend and be able to troubleshoot containers and connectivity.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Linux processes, signals, exit codes, files, permissions, environment variables, disk and memory. Practise inside a container: `docker run -it --rm ubuntu bash`.", "TCP vs UDP, IP, ports, DNS, HTTP status codes, TLS basics, reverse proxy vs load balancer.", "Container vs VM; image layers, build context, cache, tags, entrypoint and CMD.", "Docker bridge networks, host port vs container port, service DNS, volumes and health checks.", "Compose service dependencies, retries, graceful shutdown, non-root containers and multi-stage builds."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[Docker 101](https://www.docker.com/101-tutorial/)", "Container and image basics; skim familiar material"], ["[Docker Compose Quickstart](https://docs.docker.com/compose/gettingstarted/)", "Multi-container implementation"], ["[Docker Compose Networking](https://docs.docker.com/compose/how-tos/networking)", "DNS, port mappings and debugging"], ["[Multi-stage builds](https://docs.docker.com/build/building/multi-stage/)", "Building lean production images"], ["[Nginx proxy module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)", "Reverse proxy configuration"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "tasks", "items": ["Create FastAPI endpoints: `GET /health/live` (process alive), `GET /health/ready` (required dependencies reachable), `GET /version` and `GET /matches/{id}/score`.", "Store and retrieve a sample score from Redis. Add PostgreSQL and a named volume, then create a simple matches table and insert a sample row.", "Build the API using a multi-stage Dockerfile, a non-root runtime user and a .dockerignore. Add simple tests.", "Define Compose services: api, redis, postgres and nginx. Expose the app through Nginx on localhost; avoid publicly exposing database ports.", "Use Compose service names for connections (e.g. redis:6379), environment variables for configuration, and retry dependencies on startup.", "Compare image sizes and cold start time before and after optimizing the Dockerfile."]}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Set REDIS_HOST=localhost in the API container", "Connection refused or readiness failure", "Check config, DNS and network; restore service hostname"], ["Start another process on the published API/proxy port", "Port binding failure", "Find the owning process with `netstat -ano | findstr :8080` or `docker ps`; resolve the conflict"], ["Stop Redis while API runs", "API process alive but dependency calls fail", "Compare liveness and readiness; return controlled errors, recover when Redis returns"], ["Use the wrong Nginx upstream port", "HTTP 502", "Check Nginx logs and upstream from its network; correct target"], ["Recreate PostgreSQL container without deleting its volume", "Data should survive", "Inspect mounts; verify persistent data, then use a separate throwaway volume to contrast ephemeral storage"]]}]}, {"k": "tools", "title": "Debugging toolbox", "blocks": [{"t": "code", "lang": "bash", "x": "docker compose config\ndocker compose up -d --build\ndocker compose ps\ndocker compose logs --tail=100 api nginx\ndocker inspect <container>\ndocker network inspect <network>\ndocker compose exec api python -c \"import socket; print(socket.getaddrinfo('redis', 6379))\"\ncurl.exe -i http://localhost:8080/health/ready\ndocker stats --no-stream"}]}], "pass": "All services start from a clean checkout with documented setup, database data survives a container recreation, and you can distinguish a DNS error, refused connection, HTTP 502 and readiness failure.", "explain": ["Why is localhost wrong between containers?", "Why does a container exiting differ from an application returning 500?", "Why do we need volumes?"]}, {"id": "d2", "n": 2, "title": "CI/CD, Registries and Safe Releases", "objective": "Build repeatable delivery and prevent bad code from being released.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["CI vs continuous delivery vs continuous deployment.", "Workflow triggers, jobs, steps, runners, artifacts, caching and job dependencies.", "Pull-request validation, environment gates, secrets, minimal permissions, token scope.", "Immutable image tags and digests, image registry authentication and promotion of the same artifact.", "Unit, integration and smoke testing; rolling, blue-green and canary deployment concepts.", "Rollback of app versions vs database schema changes."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[GitHub Actions Quickstart](https://docs.github.com/en/actions/get-started/quickstart)", "Create first workflow"], ["[GitHub Actions workflow concepts](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows)", "Runners, events and jobs"], ["[Publishing Docker images](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)", "Build and push images to GHCR"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "tasks", "items": ["Create a PR workflow: checkout → install pinned dependencies → lint → pytest → build Docker image → integration smoke test.", "Main-branch workflow: dependent build/test jobs → push image to GHCR tagged with commit SHA → record image digest → pull/test that image in disposable staging.", "Configure least-privilege registry permission for publishing. Keep publishing out of untrusted PR workflows.", "Write `scripts/smoke.sh` to poll readiness with a finite timeout, then exercise a score endpoint.", "Write a local deployment script that pulls a selected image, restarts the API and runs smoke tests. Keep the last good image tag/digest and implement rollback (not rebuilding old source).", "Create releases v1 and v2. Use CI's isolated runner as temporary staging today; deploy locally from the registry yourself. Hosted runners cannot directly access your localhost or Minikube. Day 4 will exercise deployment automation against a disposable cluster."]}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Failing pytest assertion on a PR", "CI fails; no release", "Inspect failed job/step and fix actual logic; ensure publishing is gated"], ["Use an invalid dependency version", "Install/build failure", "Read dependency resolver logs; restore compatible pin"], ["Remove package write permission on a test publishing workflow", "Registry authentication/authorization failure", "Inspect permissions, not secret values; restore only required scope"], ["Build an otherwise valid image with a bad health endpoint", "Build passes but smoke test fails", "Observe container logs and status; prevent promotion or revert to v1"], ["Release a broken runtime config", "Previously healthy service becomes unhealthy", "Deploy last known-good image/config; validate v1 via /version"]]}]}], "pass": "A green PR, a red PR that cannot release, a uniquely tagged registry image, and evidence of rollback to a previous healthy version. Record durations per pipeline stage.", "explain": ["Why isn't a successful image build sufficient?", "What happens after merging a PR?", "Why should staging and production use the same image digest?", "Can rolling back the app revert database mutations?"]}, {"id": "d3", "n": 3, "title": "Kubernetes Fundamentals", "objective": "Understand cluster reconciliation, service discovery and application debugging.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Control plane: API server, etcd, scheduler and controllers; worker: kubelet, container runtime and networking.", "Cluster, Node, Namespace, Pod, ReplicaSet, Deployment and desired vs actual state.", "ClusterIP, NodePort, LoadBalancer and Ingress concepts; Service selectors, labels, endpoints and DNS.", "ConfigMap, Secret and environment injection (base64 encoding is not encryption).", "Readiness, liveness and startup probes; CPU/memory requests vs limits.", "How Kubernetes restarts, replaces and schedules unhealthy workloads."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[Minikube setup](https://minikube.sigs.k8s.io/docs/start/)", "Local cluster"], ["[Learn Kubernetes Basics](https://kubernetes.io/docs/tutorials/kubernetes-basics/)", "Deploy, expose, scale and update"], ["[Debug Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/)", "Troubleshooting"], ["[Kubernetes documentation](https://kubernetes.io/docs/home/)", "Search Services, probes, ConfigMaps and Secrets"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "tasks", "items": ["Start Minikube with Docker driver (adapt CPU and RAM allocations to your machine). Confirm context; create namespace `sports-lab`.", "Create manifests for API and Redis, each with a Deployment and ClusterIP Service. Deploy PostgreSQL locally in-cluster using a simple StatefulSet and PVC, or omit DB-dependent tests until its setup is ready.", "Use the Day 2 image from GHCR (if private, use an image-pull secret; alternatively load a local image into Minikube and set its pull policy appropriately).", "Add ConfigMap, local dummy Secret, API resource requests/limits, readiness and liveness probes.", "Run two API replicas and expose the Service temporarily with port-forward. Add pod hostname to /version or a debug response.", "Test service discovery inside the cluster. Port-forward is only a debugging route; use in-cluster traffic to test load balancing across replicas."]}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Set a nonexistent image tag", "ImagePullBackOff", "Describe pod and inspect pull events, tag and access"], ["Change entrypoint to immediately exit", "CrashLoopBackOff", "Examine previous container logs and exit code; fix command"], ["Set CPU request larger than available node capacity", "Pending", "Check scheduling events and requested resources"], ["Change Service selector so no pods match", "No usable endpoints; connection failure", "Inspect labels and EndpointSlices; restore matching selector"], ["Delete one of two API pods", "Deployment creates replacement", "Watch pod state and test remaining endpoint continuity"], ["Set readiness path to a nonexistent route", "Running but not Ready", "Inspect probe events; restore path and distinguish from liveness"]]}]}, {"k": "tools", "title": "Debugging toolbox", "blocks": [{"t": "code", "lang": "bash", "x": "minikube start --driver=docker\nkubectl config current-context\nkubectl create namespace sports-lab\nkubectl -n sports-lab apply -f infra/k8s/\nkubectl -n sports-lab get deployments,pods,svc,endpointslices -o wide\nkubectl -n sports-lab describe pod <pod>\nkubectl -n sports-lab logs <pod> --previous\nkubectl -n sports-lab get events --sort-by=.metadata.creationTimestamp\nkubectl -n sports-lab port-forward svc/api 8080:8000"}, {"t": "p", "x": "Adapt the service port to your manifest. Use a separate terminal for port-forward."}]}], "pass": "API is reachable with two ready replicas. You can reproduce and fix ImagePullBackOff, CrashLoopBackOff, Pending and a service selector mismatch without restarting the cluster.", "explain": ["What exactly happens after kubectl apply?", "Why does deleting a pod not permanently remove a Deployment-managed workload?", "How does a Service find its pods?"]}, {"id": "d4", "n": 4, "title": "Kubernetes Reliability, Scaling and Deployment", "objective": "Safely operate and update services under load.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Rolling updates, maxSurge/maxUnavailable, rollout history and progress deadlines.", "Horizontal Pod Autoscaler (HPA), metrics-server, requests, CPU throttling and OOM termination.", "StatefulSet, PVC, storage class, graceful shutdown and persistent state.", "Ingress controller and routing; TLS termination; basic RBAC and kubeconfig.", "Helm charts, values, upgrades and rollback concepts (optional if short on time).", "Difference between application replicas, node scaling and actual high availability."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[Kubernetes Basics](https://kubernetes.io/docs/tutorials/kubernetes-basics/)", "Scaling and rolling updates"], ["[HPA Walkthrough](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/)", "Autoscaling, requests and metrics prerequisites"], ["[Kubernetes documentation](https://kubernetes.io/docs/home/)", "Deployments, StatefulSets, storage and Ingress"], ["[Helm documentation](https://helm.sh/docs/)", "Package and configure applications"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "tasks", "items": ["Enable Minikube metrics-server; verify kubectl top works before using an HPA.", "Set HPA min=2, max=4 replicas, with a CPU utilization target (e.g. 60%) and actual resource requests. Configure a lab-only bounded CPU workload for scaling tests.", "Add an Ingress controller supported by your local cluster, or use an in-cluster Nginx reverse proxy if it is unavailable.", "Configure rolling update with maxUnavailable=0 and maxSurge=1, readiness checks and sufficient spare capacity.", "Deploy v2 by digest or immutable tag. Run health checks while traffic continues, then practice `kubectl rollout undo`.", "Complete PostgreSQL StatefulSet/PVC setup and test data persistence after deleting the pod.", "Create `scripts/deploy-k8s.sh`: accept a selected image, update Deployment, wait for rollout, smoke test, rollback on failure. Optional: run this in a temporary CI cluster (kind or Minikube configured on an isolated trusted runner) and run in-cluster smoke tests. Do not expose your personal cluster or run untrusted code on a privileged self-hosted runner."]}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Deploy v2 with broken readiness", "Rollout stalls, old replicas should remain ready if capacity permits", "Watch rollout and events; undo failed update"], ["Generate bounded CPU load", "HPA should scale if metrics and capacity permit", "Watch CPU, HPA targets, pod count and response latency"], ["Remove CPU requests from a test Deployment", "CPU-utilization HPA may show unknown metric", "Check HPA conditions and restore requests"], ["Set memory limit too low and trigger controlled allocation", "OOMKilled and possible restart", "Inspect previous state and memory usage; fix app or limit"], ["Change Ingress path or service port", "Routing failure", "Compare Ingress rule, controller logs, Service port and endpoints"], ["Restart PostgreSQL pod", "Short unavailability; data should survive", "Verify PVC and database rows afterward"]]}, {"t": "code", "lang": "bash", "x": "minikube addons enable metrics-server\nkubectl -n sports-lab top pods\nkubectl -n sports-lab get hpa -w\nkubectl -n sports-lab rollout status deploy/api --timeout=120s\nkubectl -n sports-lab rollout history deploy/api\nkubectl -n sports-lab rollout undo deploy/api\nkubectl -n sports-lab get pvc"}]}], "pass": "Record a rolling update, rollback, autoscaling attempt with measured CPU and replicas, and persistent database data. If scaling cannot occur due to laptop capacity, document the scheduler/HPA evidence rather than claiming success.", "explain": ["When is a new replica actually ready for users?", "What happens when load exceeds node capacity?", "Why is a single-node local cluster not production-high-availability?"]}, {"id": "d5", "n": 5, "title": "Kafka and Real-Time Event Streaming", "objective": "Build a resilient event processing pipeline, including replay and deduplication.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Kafka brokers, topics, partitions, records, keys, retention and offsets.", "Producers, acknowledgements, consumer groups, rebalances and lag.", "Per-partition ordering, at-most-once, at-least-once and limits of exactly-once guarantees across external systems.", "Idempotency, retry policies, dead-letter topics, event timestamps, schema evolution and backpressure.", "Kafka vs Redis Pub/Sub vs task queues; Kinesis overview; when Flink/Spark are useful."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[Apache Kafka Quickstart](https://kafka.apache.org/quickstart/)", "Run a broker, create topic, produce/consume"], ["[Confluent Python Kafka client](https://docs.confluent.io/kafka-clients/python/current/index.html)", "Producer, consumer, commits"], ["[Confluent Developer](https://developer.confluent.io/)", "Kafka fundamentals and consumer groups"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "p", "x": "Run these services in Docker Compose first. This avoids mixing new Kafka networking issues with Kubernetes at the same time. If you have sufficient RAM and time, migrate the broker later using a supported local Kafka deployment (not a production cluster)."}, {"t": "tasks", "items": ["Add single-node Kafka in KRaft mode following the quickstart. Configure advertised listeners for the actual client network; if both host and container clients are needed, use separate listener addresses.", "Create `match-events` with 3 partitions and `match-events-dlq`. Use replication factor 1 only for this local lab.", "Write a Python simulator sending 20 events/sec for several fictional matches. Use match_id as the key, unique event_id, event_type, team, sequence and timestamp.", "Write a Python consumer that validates events and stores them in PostgreSQL. Add a unique constraint on event_id. In the same database transaction, insert a new event and update the derived match score only if that insertion succeeded.", "Commit Kafka offsets only after the database transaction succeeds. Disable automatic offset commit for this lab.", "After persistence, publish a notification through Redis Pub/Sub. Because Pub/Sub is ephemeral and publication is not atomic with the DB transaction, make the dashboard recover by fetching a fresh DB-backed snapshot at reconnect and periodically. Discuss transactional outbox as a future improvement.", "FastAPI exposes WebSockets and a DB-backed score snapshot; a minimal dashboard renders live data. Test with two browser tabs and multiple API replicas when ready.", "Add a bounded retry policy for transient failures. Send malformed events to a DLQ with a reason; advance the original offset only after acknowledged DLQ publication. Do not skip transient database failures."]}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Stop consumer for 30–60 seconds while producing", "Lag grows", "Inspect consumer group offsets; restart and measure catch-up"], ["Crash after DB commit but before Kafka commit using a test failpoint", "Event is replayed", "Verify unique constraint prevents double-counting; commit on successful retry"], ["Send same event_id twice", "Duplicate delivery possible", "Compare event table count and score; only count it once"], ["Send malformed payload", "Validation failure; potential poison message loop", "Inspect DLQ and reason; verify valid subsequent records continue"], ["Set wrong advertised listener or broker address", "Connection/metadata errors", "Check DNS, client reachability and broker listener config"], ["Add a second consumer with same group.id", "Partitions rebalance", "Observe assigned partitions and lag; compare with a different group.id"], ["Disconnect dashboard or restart Redis", "Notifications missed", "Reconnect and fetch authoritative snapshot; verify scores converge"]]}]}, {"k": "tools", "title": "Debugging toolbox", "blocks": [{"t": "p", "x": "The Kafka scripts are inside the Kafka image, so run them through Compose:"}, {"t": "code", "lang": "bash", "x": "docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic match-events\ndocker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group scores\ndocker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic match-events-dlq --from-beginning\ndocker compose logs --tail=100 consumer kafka"}]}], "pass": "Publish at least 1,000 simulated valid events with duplicates, stop and restart the consumer, then reconcile unique valid events against database count and score. Track lag and catch-up time. The DLQ records invalid events and reconnecting clients recover the correct snapshot.", "explain": ["Why is ordering not guaranteed across partitions?", "What causes consumer lag?", "What happens if a consumer crashes after DB commit?", "Why is Kafka not a video CDN?"]}, {"id": "d6", "n": 6, "title": "Observability, Load Testing and Incident Response", "objective": "Measure system limits and identify bottlenecks from evidence rather than intuition.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Logs vs metrics vs traces, correlation IDs, structured logs and metric cardinality.", "Throughput, p50/p95/p99 latency, error rate, latency budgets, availability, SLI/SLO/SLA.", "Counters, gauges, histograms, Prometheus scraping and PromQL.", "Load testing, ramp-up, spike testing, saturation and bottleneck isolation.", "Timeouts, backoff with jitter, bounded retries, circuit breakers, caching and graceful degradation.", "Distributed tracing with OpenTelemetry concepts, plus alerting and incident runbooks."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[Prometheus overview](https://prometheus.io/docs/introduction/overview/)", "Metrics and monitoring model"], ["[Prometheus Python client](https://prometheus.github.io/client_python/)", "Instrumentation"], ["[Grafana documentation](https://grafana.com/docs/grafana/latest/)", "Dashboards and alerting"], ["[k6: first test](https://grafana.com/docs/k6/latest/get-started/write-your-first-test/)", "Load scripts and thresholds"], ["[OpenTelemetry documentation](https://opentelemetry.io/docs/)", "Trace and context concepts"]]}]}, {"k": "build", "title": "Hands-on build", "blocks": [{"t": "tasks", "items": ["Add Prometheus counters/histograms for API requests, failures, latency and consumer processing; gauges for active connections and consumer lag. Keep event IDs out of metric labels; put them in logs.", "Expose /metrics and configure Prometheus targets. If running multiple API replicas, scrape each replica individually instead of round-robin scraping a Service.", "Build Grafana dashboard showing RPS, error %, p95 latency, consumer lag, processing rate and active WebSockets. Record CPU/memory via Docker stats or Kubernetes metrics as appropriate.", "Add alerts for elevated error rate, missing scrape target and backlog sustained over a defined interval. Test their transitions.", "Use k6 to run a baseline, ramp test and short spike (e.g. 10 → 25 → 50 virtual users, 30–60 seconds per stage). Use only localhost or your lab's exposed service and stop if the machine becomes unstable.", "Establish lab targets before testing, e.g. p95 API latency below 300 ms and failed requests below 1% at 25 VUs. These are practice SLOs, not client requirements.", "Compare baseline, degradation and recovery. Run the complete streaming stack in Compose, plus repeat app scaling benchmarks in Kubernetes if time permits. Do not confuse the two sets of results."]}, {"t": "p", "x": "Run k6 from its image on the same Docker network as your app, and use `http://nginx` as the address in the script. Find the network name with `docker network ls`:"}, {"t": "code", "lang": "powershell", "x": "docker run --rm --network <network> -v \"${PWD}/loadtests:/scripts\" grafana/k6:0.55.0 run /scripts/load.js"}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Introduce 500 ms artificial delay in a lab endpoint", "Higher p95/p99; possible timeout", "Correlate latency histogram and logs; remove delay and verify recovery"], ["Pause consumer for one minute", "Growing lag, stagnant live score", "Confirm producer continues, alert fires, restart and measure catch-up"], ["Stop PostgreSQL briefly", "Score API degrades, consumer retries", "Verify bounded timeouts and retries; resume without duplicate counts"], ["Set excessive logging or slow DB query in a lab branch", "Throughput drops under load", "Inspect resource usage/query timing; remove overhead or optimize query"], ["Break Prometheus scrape target", "Metrics disappear or up=0", "Check targets and alert; restore scrape config"], ["Kill a healthy replica while load testing", "Temporary capacity loss; possible errors", "Measure actual impact and recovery; verify clients reconnect"]]}, {"t": "p", "x": "Example PromQL (adapt names/labels to your instrumentation):"}, {"t": "code", "lang": "promql", "x": "sum(rate(http_requests_total[1m]))\nsum(rate(http_requests_total{status=~\"5..\"}[1m])) /\n  sum(rate(http_requests_total[1m]))\nhistogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[1m])))\nup"}, {"t": "p", "x": "Record a benchmark table:"}, {"t": "table", "head": ["Run", "VUs", "RPS", "P95 (ms)", "Error %", "Peak lag", "CPU/RAM", "Recovery time"], "rows": [["Baseline", "", "", "", "", "", "", ""], ["Spike", "", "", "", "", "", "", ""], ["Fault injection", "", "", "", "", "", "", ""], ["After recovery", "", "", "", "", "", "", ""]]}]}], "pass": "Produce a working dashboard, a firing/recovering alert, at least three measured load runs and an incident report that demonstrates a root cause, mitigation and verified recovery. Report real results, not estimated capacity.", "explain": ["Why can 99th-percentile latency be poor while average latency is acceptable?", "How do you determine whether Kafka, CPU, DB or network is the bottleneck?", "How do retries worsen outages?"]}, {"id": "d7", "n": 7, "title": "Video Streaming Architecture + Final Engineering Drill", "objective": "Understand how video delivery differs from sports-event streaming. Demonstrate the complete system and recover from a simulated incident.", "sections": [{"k": "learn", "title": "What to learn", "blocks": [{"t": "tasks", "items": ["Capture → ingest → encode/transcode → package → origin → CDN → player.", "RTMP and SRT (ingest), HLS and MPEG-DASH (HTTP delivery), WebRTC (interactive low-latency use).", "Codecs vs container formats, keyframes/GOP, manifests, segments, bitrates and adaptive bitrate (ABR).", "Live latency, segment length, buffering, CDN caching, origin protection and stream health.", "Sports-streaming considerations: traffic spikes, regional redundancy, viewer authorization, rights/DRM and geo controls at a conceptual level."]}]}, {"k": "read", "title": "Learn from", "blocks": [{"t": "table", "head": ["Resource", "Focus"], "rows": [["[HTTP Live Streaming (Apple)](https://developer.apple.com/documentation/HTTP-Live-Streaming)", "HLS pipeline and adaptive delivery"], ["[FFmpeg formats documentation](https://www.ffmpeg.org/ffmpeg-formats.html)", "HLS muxer, segmentation and variants"], ["[FFmpeg documentation](https://ffmpeg.org/documentation.html)", "Encoding and transcoding"], ["[hls.js](https://github.com/video-dev/hls.js)", "Browser HLS playback"]]}]}, {"k": "build", "title": "Hands-on build: separate local video lab", "blocks": [{"t": "tasks", "items": ["Generate a synthetic test pattern with FFmpeg. Do not use protected match footage or any soundtrack.", "Encode into HLS, serve from a local HTTP origin, and play in VLC or a local hls.js test page.", "Inspect the .m3u8 playlist, sequence numbers, segment durations, keyframes and HTTP requests.", "Optionally generate two renditions (e.g. 360p and 720p) and a master playlist. Ensure aligned keyframes and verify the player can switch variants.", "Compare 2-second and 6-second HLS segments using otherwise similar settings. Observe startup time, playback buffer and approximate live latency; actual delay also depends on the player and delivery.", "Draw a production-oriented architecture with redundant ingest, redundant origin, CDN, load balancing, auth and monitoring. Explain which components the lab does not actually implement."]}, {"t": "p", "x": "Example local lab command, using the FFmpeg image. Run it in PowerShell from your project folder:"}, {"t": "code", "lang": "powershell", "x": "mkdir -Force video/hls\ndocker run --rm --name encoder -v \"${PWD}/video/hls:/out\" linuxserver/ffmpeg:latest `\n  -re -f lavfi -i testsrc2=size=640x360:rate=25 `\n  -t 180 -an -c:v libx264 -preset veryfast -pix_fmt yuv420p `\n  -g 50 -keyint_min 50 -sc_threshold 0 `\n  -f hls -hls_time 2 -hls_list_size 6 `\n  -hls_segment_filename /out/seg_%05d.ts /out/live.m3u8"}, {"t": "p", "x": "In another PowerShell window, start a local origin:"}, {"t": "code", "lang": "powershell", "x": "docker run -d --rm --name origin -p 127.0.0.1:8081:80 -v \"${PWD}/video/hls:/usr/share/nginx/html:ro\" nginx:1.27\ncurl.exe -i http://127.0.0.1:8081/live.m3u8"}, {"t": "p", "x": "Open the local playlist URL in an HLS-compatible player after segments appear. The 180-second command is a finite test; playback eventually ends normally. For the faults below, stop each part with `docker stop encoder` or `docker stop origin`."}]}, {"k": "break", "title": "Break and solve", "blocks": [{"t": "table", "head": ["Inject the fault", "Expected symptom", "Inspect first / recovery goal"], "rows": [["Stop FFmpeg while origin still runs", "Manifest stops updating; live playback stalls or ends", "Compare playlist updates, encoder logs and origin availability; restart and verify playback"], ["Request a nonexistent segment", "HTTP 404, buffering or playback error", "Inspect player network requests and origin; verify paths and manifest consistency"], ["Stop HTTP origin", "Player cannot fetch playlists or segments", "Test curl and player errors separately; restore origin"], ["Misalign keyframe interval and desired segment duration", "Actual segment lengths may differ", "Inspect manifest and FFmpeg logs; align GOP to target duration"], ["Use browser throttling on the local player", "Buffering or lower bitrate if ABR was implemented", "Inspect player selections/network; recover bandwidth and compare"]]}]}, {"k": "drill", "title": "Final 60–90 minute incident drill", "blocks": [{"t": "p", "x": "Choose three faults (or have someone else choose without telling you which):"}, {"t": "ul", "items": ["Bad deployment combined with a readiness probe failure.", "Service DNS or selector error.", "Kafka consumer backlog or replay.", "Database dependency outage.", "Elevated API latency or missing metrics.", "Video origin outage or stalled encoder."]}, {"t": "p", "x": "Treat each as a separate exercise: identify user impact → establish scope → gather logs and metrics → isolate root cause → mitigate → restore → verify → write incident timeline. Measure time to detect and time to recover. Keep faults reversible."}]}], "pass": "Demonstrate a live event dashboard, CI/CD run, healthy Kubernetes deployment, rollback, observable Kafka recovery, a local HLS playback and at least three independently diagnosed final incidents. Explain the limitations of your local single-node setup."}, {"id": "final", "sections": [{"k": "deliver", "title": "Final deliverables checklist", "blocks": [{"t": "tasks", "items": ["GitHub repo with reproducible setup, architecture diagram and versioned code.", "Working Docker Compose lab, Kubernetes manifests and CI/CD workflow.", "Registry image tags/digests, automated test results and rollback evidence.", "Real-time match simulator, Kafka producer/consumer, idempotent persistence, DLQ and live dashboard.", "Health probes, resource requests/limits and HPA demonstration.", "Grafana screenshots, load-test script, measurements and alert evidence.", "Local HLS proof of concept and video failure observations.", "At least one incident write-up per day plus final incident drill.", "A short runbook covering symptoms, diagnostic commands, rollback and verification.", "A 10-minute demonstration and a clear explanation of what you would change for production."]}]}, {"k": "interview", "title": "Rapid interview / project discussion questions", "blocks": [{"t": "p", "x": "Answer these aloud, without notes:"}, {"t": "ol", "items": ["Walk me through from a Git push to a production deployment. What prevents broken code reaching users?", "How does Kubernetes know a pod is unhealthy? What happens when a node or pod fails?", "A pod is Running but the endpoint is unreachable. What order do you investigate?", "How do readiness, liveness and startup probes differ?", "What will you do when a rollout fails? How do you handle non-backward-compatible database migrations?", "How does Kafka partitioning affect ordering and scaling? How do offsets and consumer groups work?", "A message is processed twice. How do you prevent a duplicate business effect?", "A consumer group is falling behind. How do you distinguish a processing bottleneck from insufficient partition concurrency?", "Traffic suddenly increases 10x. Which metrics and capacity constraints will you investigate first?", "An API reports 200 but the dashboard is stale. How will you trace the event across components?", "Why use a CDN for HLS instead of having every viewer pull directly from the origin?", "What changes would you make for multi-region production, failover, security, monitoring and recovery?"]}]}, {"k": "ask", "title": "Ask Haider as soon as possible", "blocks": [{"t": "ul", "items": ["Are we working on video media delivery, real-time sports events/analytics, or another streaming-data pipeline?", "Which cloud, CI/CD tools, data brokers, languages, orchestration and monitoring tools are already in use?", "Are we building new systems, maintaining existing ones or integrating into their platform?", "What is our expected responsibility, access level and delivery timeline?", "What are the throughput, latency, availability, security and compliance expectations?"]}, {"t": "p", "x": "Adjust the emphasis when the client stack is confirmed. If time is cut short, finish Days 1–4 first, then the Kafka basics and one troubleshooting lab on Day 5. Video depth is conditional on the answer above."}]}, {"k": "after", "title": "What comes after this week", "blocks": [{"t": "p", "x": "This is a practical foundation, not a claim of production readiness or expert-level Kubernetes experience. Once project requirements are known, deepen Terraform/IaC, cloud IAM, network policies, multi-node Kafka replication, disaster recovery, tracing, GitOps and managed Kubernetes as relevant. Keep investing in failure recovery and documenting actual measurements."}]}, {"k": "cleanup", "title": "Delete the lab when you are finished", "blocks": [{"t": "p", "x": "This permanently deletes the lab's containers, database and images. Save your screenshots, measurements and code first. Run it from the folder that holds your `compose.yaml`:"}, {"t": "code", "lang": "powershell", "x": "docker compose down -v --rmi all\nminikube delete"}, {"t": "p", "x": "Images you ran on their own, such as k6 and FFmpeg, stay until you remove them in Docker Desktop under Images."}]}]}];
 /* Drawings: f = white, a = accent, k = ink, l = line, w = thick line */
@@ -777,8 +1653,9 @@ function videoCard(k){const v=VID[k],id=v[3]||k,u='https://www.youtube.com/watch
   return `<a class="vid ${seenMark(u)}" href="${u}" target="_blank" rel="noopener" data-open="${u}"><span class="thumb"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">${pic('play')}<b>${v[1]} min</b></span><span class="vt">${esc(v[0])}</span><span class="ch">${esc(v[2])}</span></a>`}
 const guideLink=k=>`<a href="${esc(DOC[k][1])}" target="_blank" rel="noopener" data-open="${esc(DOC[k][1])}" class="guide ${seenMark(DOC[k][1])}">${pic('doc')}${esc(DOC[k][0])}</a>`;
 const media=ks=>{const v=ks.filter(isVid),r=ks.filter(x=>!isVid(x));return (v.length?`<div class="vids">${v.map(x=>videoCard(x.slice(2))).join('')}</div>`:'')+(r.length?`<div class="guides">${r.map(guideLink).join('')}</div>`:'')};
-function terms(id,n){const T=TERMS[id];S.opened[`t:${id}:${n}`]=1;saveSoon();
-  return `<div class="chips">${T.map((x,i)=>`<button data-term="${id}:${i}" aria-pressed="${i===n}" class="${S.opened[`t:${id}:${i}`]?'seen':''}">${esc(x[0])}</button>`).join('')}</div><div class="say" aria-live="polite"><b>${esc(T[n][0])}</b><p>${md(T[n][1])}</p>${n<T.length-1?`<button class="more" data-term="${id}:${n+1}">Next: ${esc(T[n+1][0])}</button>`:''}</div>`}
+const LESSON={};
+byId('lessons').textContent.trim().split(/^@/m).slice(1).forEach(c=>{const [id,...r]=c.split('\n');LESSON[id.trim()]=r.join('\n').split(/^# /m).slice(1).map(x=>{const k=x.indexOf('\n');return x.slice(k+1).trim().split(/\n\s*\n/)})});
+const terms=id=>TERMS[id].map((x,i)=>`<section class="lesson"><h3>${esc(x[0])}</h3><p class="lead">${md(x[1])}</p>${(LESSON[id]?.[i]||[]).map(p=>`<p>${md(p)}</p>`).join('')}</section>`).join('');
 const shown=new Set(),answerOf=id=>{const i=id.lastIndexOf('.');return ANSWER[id.slice(0,i)]?.[id.slice(i+1)]};
 const kindOfHelp=key=>HELP[key].some(x=>x.includes('v:'))?'Videos and guides':'Guides';
 function openGuides(key){const g=groups.find(g=>g.key===key);
@@ -786,7 +1663,7 @@ function openGuides(key){const g=groups.find(g=>g.key===key);
 const todo=s=>s.split(/(?<=[a-z0-9)`]\.)\s+(?=[A-Z])/);
 function peek(id){const m=META[id];if(m.kind==='q')return goTo(id);
   const v=viewOf(m.view),done=S.done[id];let h='';
-  if(m.kind==='learn')h+=`<p class="sub">Tap to learn</p><div class="terms">${terms(id,0)}</div>`;
+  if(m.kind==='learn')h+=`${terms(id)}`;
   else if(m.row){const n=S.hint[id]||0;
     h+=`<p class="sub">Break it</p><p style="margin:0">${md(m.full)}</p><label for="guess">What do you think will happen?</label>${area(id+'.predict','Guess before you try').replace('<textarea','<textarea id="guess"')}`;
     if(n>0)h+=`<div class="reveal"><b>What you should see</b>${md(m.row[1])}</div>`;
@@ -903,7 +1780,6 @@ document.addEventListener('click',e=>{
   else if(d.hint){S.hint[d.hint]=(S.hint[d.hint]||0)+1;save();const y=$('#peek').scrollTop;peek(d.hint);$('#peek').scrollTop=y;$('#peek .btn').focus({preventScroll:true})}
   else if(d.sheet)openSheet(d.sheet);
   else if(d.guides)openGuides(d.guides);
-  else if(d.term){const[id,n]=d.term.split(':');$('.terms').innerHTML=terms(id,+n);$(`.terms .chips [data-term="${d.term}"]`).focus({preventScroll:true})}
   else if(d.answer){shown.add(d.answer);redrawQuiz(META[d.answer].group);$(`[data-quiz="${META[d.answer].group}"] .btn`).focus({preventScroll:true})}
   else if('preview'in d)runPreview();
   else if(d.goq){const[k,i]=d.goq.split(':');at[k]=+i;redrawQuiz(k);$(`[data-quiz="${k}"] [aria-current]`).focus({preventScroll:true})}
