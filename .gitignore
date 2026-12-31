@@ -1,3 +1,6 @@
 .vscode/
 *.log
 lalala/
+.venv/
+__pycache__/
+/chat.db*

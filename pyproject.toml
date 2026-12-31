@@ -1,17 +1,10 @@
 [project]
-name = "devops"
+name = "chat-api"
 version = "0.1.0"
-description = "Add your description here"
+description = "A small chat API for learning deployment"
 readme = "README.md"
 authors = [
     { name = "ahmadsaeeduddin", email = "ahmadsaeeduddin@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
-
-[project.scripts]
-devops = "devops:main"
-
-[build-system]
-requires = ["uv_build>=0.12.17,<0.13.0"]
-build-backend = "uv_build"
+dependencies = ["fastapi", "pydantic", "uvicorn"]
