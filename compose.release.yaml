@@ -1,0 +1,6 @@
+services:
+  server:
+    build: !reset null
+    image: "${RELAY_IMAGE:?Set RELAY_IMAGE to the published Relay image}"
+    logging:
+      driver: local

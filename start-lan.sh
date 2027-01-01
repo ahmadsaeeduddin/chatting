@@ -3,10 +3,18 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
-if (( $# > 1 )); then
-    printf 'Usage: %s [laptop-IPv4-address]\n' "$0" >&2
+usage() {
+    printf 'Usage: %s [--image release-image] [laptop-IPv4-address]\n' "$0" >&2
     exit 2
+}
+
+release_image=""
+if [[ ${1:-} == --image ]]; then
+    [[ -n ${2:-} ]] || usage
+    release_image=$2
+    shift 2
 fi
+(( $# <= 1 )) || usage
 
 lan_ip=${1:-}
 if [[ -z "$lan_ip" ]]; then
@@ -30,7 +38,16 @@ if [[ -z "$lan_ip" ]] || ! ip -4 -o address show scope global |
     exit 1
 fi
 
-RELAY_LAN_IP="$lan_ip" docker compose -f compose.yaml -f compose.lan.yaml up --build --detach --wait
+export RELAY_LAN_IP="$lan_ip"
+compose=(docker compose -f compose.yaml -f compose.lan.yaml)
+if [[ -n "$release_image" ]]; then
+    export RELAY_IMAGE="$release_image"
+    compose+=(-f compose.release.yaml)
+    "${compose[@]}" pull server
+    "${compose[@]}" up --no-build --detach --wait
+else
+    "${compose[@]}" up --build --detach --wait
+fi
 
 printf '\nScan the QR code at http://127.0.0.1:6969/connect\n'
 printf 'Phone address: http://%s:6969/\n' "$lan_ip"

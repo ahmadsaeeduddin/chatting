@@ -1,0 +1,44 @@
+name: Publish Relay
+
+on:
+  workflow_call:
+    inputs:
+      dockerhub_username:
+        required: true
+        type: string
+    secrets:
+      dockerhub_token:
+        required: true
+
+permissions: {}
+
+jobs:
+  docker-hub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download the image that passed CI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: relay-image
+          path: ${{ runner.temp }}
+
+      - name: Push the commit-tagged image
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ inputs.dockerhub_username }}
+          DOCKERHUB_TOKEN: ${{ secrets.dockerhub_token }}
+        run: |
+          if [[ -z "$DOCKERHUB_TOKEN" ]]; then
+            echo '::error::Add DOCKERHUB_TOKEN to the repository Actions secrets.'
+            exit 1
+          fi
+
+          docker image load --input "$RUNNER_TEMP/relay-image.tar.gz"
+          image="docker.io/$DOCKERHUB_USERNAME/relay:$GITHUB_SHA"
+          docker image tag relay-ci-server:latest "$image"
+
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker image push "$image"
+
+          printf 'Published `%s`\n\nDeploy on the laptop with `bash start-lan.sh --image %s`.\n' "$image" "$image" >> "$GITHUB_STEP_SUMMARY"
