@@ -2,7 +2,7 @@
 
 A small FastAPI app that stores users, friend requests, and messages in SQLite. The API lives in `src/chat_api.py`. See [RoadMap.md](RoadMap.md) for the four phases.
 
-## Run Phase 1 locally
+## Run locally
 
 From the project directory, start the server with `uv`.
 
@@ -10,30 +10,48 @@ From the project directory, start the server with `uv`.
 uv run uvicorn --app-dir src chat_api:app --reload
 ```
 
-Open the [interactive API docs](http://127.0.0.1:8000/docs) or use `curl`. The API creates `chat.db` on first startup and keeps the data between restarts. This phase uses test user IDs in place of a login so you can practice the REST flow locally.
+Open the [chat app](http://127.0.0.1:8000/) or the [interactive API docs](http://127.0.0.1:8000/docs). The API creates `chat.db` on first startup and keeps the data between local restarts.
+
+## Run Phase 2 with Docker
+
+Start Docker, then build and start the app from the project directory.
+
+```bash
+docker compose up --build --detach --wait
+docker compose ps
+docker compose logs --follow server
+```
+
+Open the [chat app](http://127.0.0.1:6969/) or [API docs](http://127.0.0.1:6969/docs). Compose publishes the app on localhost.
+
+To practice persistence, send a message and recreate the container.
+
+```bash
+docker compose down
+docker compose up --detach --wait
+```
+
+Open the conversation again and check that the message is still there. The `chat-data` volume holds Docker's SQLite database at `/data/chat.db`. It is separate from the `chat.db` file used by the local `uv` command.
+
+## Open Relay on a phone
+
+Connect the laptop and phone to the same trusted Wi-Fi. On the laptop, start Relay in Wi-Fi mode.
+
+```bash
+bash start-lan.sh
+```
+
+Open the [QR page on the laptop](http://127.0.0.1:6969/connect) and scan it with the phone's camera. Use the sign-in page that opens to create or access an account. The laptop and phone use the same database. Wi-Fi mode uses HTTP on your local network.
+
+Run `bash start-lan.sh` again if your laptop's Wi-Fi address changes. You can also pass the laptop's Wi-Fi IPv4 address as the first argument to select it directly. To return to laptop-only access, run `docker compose up --detach --wait`.
 
 ## Try a conversation
 
-Start with a health check and create two users.
+1. Choose **Create an account**, pick a username, and enter a password of at least 15 characters.
+2. Have your friend create an account in their browser. To test both accounts yourself, use a normal window for one and a private window for the other.
+3. Search for your friend's username under **People** and choose **Add**. Your friend can accept under **Requests**.
+4. Open the conversation under **Chats** to exchange messages. Use **Sign out** when you are done.
 
-```bash
-curl http://127.0.0.1:8000/health
-curl http://127.0.0.1:8000/users -H 'Content-Type: application/json' -d '{"username":"alice"}'
-curl http://127.0.0.1:8000/users -H 'Content-Type: application/json' -d '{"username":"bob"}'
-```
+Older test users and messages stay in SQLite. Test usernames are reserved because those profiles were created without passwords. Choose a new username when registering.
 
-The examples below use user IDs `1` and `2` and friend request ID `1`. Use the IDs from your responses if your database already has data. Alice sends a request and Bob finds and accepts it.
-
-```bash
-curl http://127.0.0.1:8000/friend-requests -H 'Content-Type: application/json' -d '{"sender_id":1,"recipient_id":2}'
-curl 'http://127.0.0.1:8000/friend-requests?user_id=2'
-curl http://127.0.0.1:8000/friend-requests/1/accept -H 'Content-Type: application/json' -d '{"user_id":2}'
-```
-
-Now both users can send messages and read the same conversation in order.
-
-```bash
-curl http://127.0.0.1:8000/messages -H 'Content-Type: application/json' -d '{"sender_id":1,"recipient_id":2,"text":"Hi Bob"}'
-curl http://127.0.0.1:8000/messages -H 'Content-Type: application/json' -d '{"sender_id":2,"recipient_id":1,"text":"Hey Alice"}'
-curl 'http://127.0.0.1:8000/messages?user_id=2&friend_id=1'
-```
+For the API, `POST /auth/register` creates an account and `POST /auth/login` starts a session. Send `username` and `password` as JSON. Keep the session cookie for subsequent calls and send `X-Relay-Request: 1` on POST requests. `GET /users` lists registered usernames and IDs for finding friends. To send a friend request or message, pass the recipient's ID. The API gets the sender from the session.

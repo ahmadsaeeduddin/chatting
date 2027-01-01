@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#211833">
+    <title>Relay · Messages</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/chat.js" defer></script>
+</head>
+<body>
+    <main class="auth-screen" id="auth-screen">
+        <div class="auth-card">
+            <div class="auth-art" aria-hidden="true">
+                <div class="wordmark">Relay<span>.</span></div>
+                <img src="/assets/chat-bubbles.webp" width="340" height="340" alt="">
+            </div>
+            <div class="auth-content">
+                <h1 id="auth-title">Sign in to Relay</h1>
+                <p class="auth-description" id="auth-description">Use your username and password to open your chats.</p>
+                <form id="auth-form" method="post" action="/auth/login">
+                    <div class="auth-field">
+                        <label for="username">Username</label>
+                        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="50" required>
+                        <small id="username-hint" hidden>Use 3–50 letters, numbers, dots, underscores, or hyphens.</small>
+                    </div>
+                    <div class="auth-field">
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+                        <small id="password-hint" hidden>Use at least 15 characters.</small>
+                    </div>
+                    <p id="auth-error" class="error" role="alert" hidden></p>
+                    <button class="primary" id="auth-submit" type="submit" disabled>Sign in</button>
+                </form>
+                <p class="auth-switch"><span id="auth-switch-text">New to Relay?</span> <button type="button" id="auth-toggle">Create an account</button></p>
+                <a class="phone-link" href="/connect">Open on your phone</a>
+            </div>
+        </div>
+    </main>
+
+    <nav class="rail" id="rail" aria-label="Workspace" hidden>
+        <button class="brand" type="button" data-tab="chats" aria-label="Relay home">
+            <span class="icon icon-chat" aria-hidden="true"></span>
+        </button>
+        <div class="rail-links">
+            <button type="button" data-tab="chats" class="rail-link" aria-current="page">
+                <span class="icon icon-chat" aria-hidden="true"></span><span>Chats</span>
+            </button>
+            <button type="button" data-tab="people" class="rail-link">
+                <span class="icon icon-person" aria-hidden="true"></span><span>People</span>
+            </button>
+            <button type="button" data-tab="requests" class="rail-link">
+                <span class="icon icon-mail" aria-hidden="true"></span><span>Requests</span>
+                <span class="rail-count" id="rail-count" hidden></span>
+            </button>
+        </div>
+        <a class="rail-link docs-link" href="/docs">
+            <span class="icon icon-code" aria-hidden="true">‹/›</span><span>API docs</span>
+        </a>
+    </nav>
+
+    <div class="workspace" id="workspace" hidden>
+        <header class="topbar">
+            <div class="wordmark">Relay<span>.</span></div>
+            <div class="topbar-actions">
+                <a class="phone-link topbar-phone" href="/connect">Phone QR</a>
+                <span class="service" id="service" role="status"><span></span>Connecting…</span>
+                <button class="profile-button" id="logout" type="button" aria-label="Sign out">
+                    <span class="avatar" id="profile-avatar" aria-hidden="true"></span>
+                    <span class="profile-text">
+                        <span id="profile-name"></span>
+                        <small>Sign out</small>
+                    </span>
+                </button>
+            </div>
+        </header>
+
+        <main class="main">
+            <div class="page-heading">
+                <h1>Messages</h1>
+                <button type="button" class="primary" id="add-friend">
+                    <span class="icon icon-plus" aria-hidden="true"></span> Add a friend
+                </button>
+            </div>
+
+            <div class="panels">
+                <section class="contacts panel" aria-labelledby="contacts-title">
+                    <header class="contacts-heading">
+                        <div class="section-line">
+                            <h2 id="contacts-title">Conversations</h2>
+                            <span id="list-count" class="count" aria-label="0 conversations">0</span>
+                        </div>
+                        <label class="search">
+                            <span class="icon icon-search" aria-hidden="true"></span>
+                            <input id="search" type="search" placeholder="Search conversations" aria-label="Search conversations">
+                        </label>
+                    </header>
+                    <div class="contact-list" id="contact-list" aria-busy="true"></div>
+                </section>
+
+                <section class="conversation panel" aria-labelledby="conversation-title">
+                    <header class="conversation-header">
+                        <button class="back-button" id="back" type="button" aria-label="Back to conversations" hidden>←</button>
+                        <span class="avatar conversation-avatar" id="conversation-avatar" aria-hidden="true">
+                            <span class="icon icon-chat"></span>
+                        </span>
+                        <div>
+                            <h2 id="conversation-title">Your conversation</h2>
+                            <p id="conversation-subtitle">Select a friend to get started</p>
+                        </div>
+                    </header>
+                    <div class="thread" id="thread" tabindex="0" aria-label="Conversation history">
+                        <div class="welcome" id="welcome">
+                            <img class="illustration" src="/assets/chat-bubbles.webp" width="188" height="188" alt="">
+                            <h2 id="welcome-title">Start a conversation</h2>
+                            <p id="welcome-description">Add a friend or open a conversation to start chatting.</p>
+                            <button type="button" class="secondary" id="welcome-action">Find people <span aria-hidden="true">→</span></button>
+                        </div>
+                        <div class="messages" id="messages" role="log" aria-label="Messages" hidden></div>
+                    </div>
+                    <form class="composer" id="composer">
+                        <label class="sr-only" for="message">Message</label>
+                        <textarea id="message" placeholder="Write a message…" maxlength="2000" rows="1" required disabled></textarea>
+                        <button class="send-button" id="send" type="submit" aria-label="Send message" disabled>
+                            <span class="icon icon-send" aria-hidden="true"></span>
+                        </button>
+                    </form>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

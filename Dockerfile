@@ -1,25 +1,22 @@
-# syntax=docker/dockerfile:1
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    CHAT_DB_PATH=/data/chat.db
 
 WORKDIR /app
 
-ARG UID=10001
-RUN adduser \
-    --disabled-password \
-    --gecos "" \
-    --home "/nonexistent" \
-    --shell "/sbin/nologin" \
-    --no-create-home \
-    --uid "${UID}" \
-    appuser
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
-USER appuser
-
+RUN adduser --disabled-password --gecos "" --no-create-home --uid 10001 appuser \
+    && install -d -o appuser -g appuser /data
 COPY src/ ./src/
+USER appuser
 
 EXPOSE 6969
 
-CMD ["python", "-m", "http.server", "6969", "--bind", "0.0.0.0"]
+CMD ["/app/.venv/bin/uvicorn", "--app-dir", "src", "chat_api:app", "--host", "0.0.0.0", "--port", "6969"]

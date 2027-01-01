@@ -7,4 +7,9 @@ authors = [
     { name = "ahmadsaeeduddin", email = "ahmadsaeeduddin@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = ["fastapi", "pydantic", "uvicorn"]
+dependencies = [
+    "fastapi",
+    "pydantic",
+    "qrcode[png]>=8.3.1",
+    "uvicorn",
+]

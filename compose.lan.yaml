@@ -1,0 +1,6 @@
+services:
+  server:
+    ports:
+      - "${RELAY_LAN_IP:?Run bash start-lan.sh}:6969:6969"
+    environment:
+      RELAY_LAN_URL: "http://${RELAY_LAN_IP}:6969/"

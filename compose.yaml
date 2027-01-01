@@ -3,4 +3,14 @@ services:
     build:
       context: .
     ports:
-      - 6969:6969
+      - "127.0.0.1:6969:6969"
+    volumes:
+      - chat-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6969/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  chat-data:
