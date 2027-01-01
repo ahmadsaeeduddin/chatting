@@ -45,6 +45,20 @@ Open the [QR page on the laptop](http://127.0.0.1:6969/connect) and scan it with
 
 Run `bash start-lan.sh` again if your laptop's Wi-Fi address changes. You can also pass the laptop's Wi-Fi IPv4 address as the first argument to select it directly. To return to laptop-only access, run `docker compose up --detach --wait`.
 
+## Publish and deploy a release
+
+1. Create a Docker Hub repository named `relay`. In Docker Hub, create a personal access token with Read & Write repository access.
+2. In GitHub, open **Settings → Secrets and variables → Actions**. Add `DOCKERHUB_USERNAME` under **Variables** and `DOCKERHUB_TOKEN` under **Secrets**. Enter the token directly in GitHub.
+3. Merge your changes into `main`. After the smoke checks pass, Actions publishes that same image under `docker.io/YOUR_DOCKERHUB_USERNAME/relay:COMMIT_SHA`. The run summary includes the full image name and the laptop command.
+4. On the laptop, copy the command from the Actions summary. If the Docker Hub repository is private, run `docker login` on the laptop first.
+
+```bash
+bash start-lan.sh --image docker.io/YOUR_DOCKERHUB_USERNAME/relay:COMMIT_SHA
+docker compose logs --follow --timestamps server
+```
+
+The launcher pulls the release, replaces the container, and waits for `/health`. It uses the existing `chat-data` volume and keeps the Wi-Fi QR page available. To roll back, run the same command with the previous successful image tag.
+
 ## Try a conversation
 
 1. Choose **Create an account**, pick a username, and enter a password of at least 15 characters.
